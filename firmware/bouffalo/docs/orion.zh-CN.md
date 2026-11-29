@@ -455,7 +455,7 @@ python3 firmware/bouffalo/tools/prepare_orion_firmware.py \
 
 需要在 15 路 TCP 满载时测 GATT 吞吐，可同时启用 `ORION_BLE_SMOKE=1` 和 `ORION_RX_BENCHMARK=1`。
 诊断服务 `79180b9c-f9dc-47b2-a71b-4cd98f201203` 支持连续 Write Command 和 Notification，
-每帧上限为协商 ATT MTU 减 3 字节，最多 244 字节。每帧前 4 字节是小端序号，余下字节为 `0xa5`。
+每帧上限为协商 ATT MTU 减 3 字节，默认最多 244 字节。每帧前 4 字节是小端序号，余下字节为 `0xa5`。
 
 | 特征值 UUID 后四位 | 操作 |
 | --- | --- |
@@ -466,3 +466,27 @@ python3 firmware/bouffalo/tools/prepare_orion_firmware.py \
 每轮序号从 0 开始。串口 `gatt_bench_stats` 记录板端收包、序号缺口、无效载荷和通知提交计数。
 读取 `1206` 会返回 4 字节小端已收帧数，PC 可据此限制无响应写入的在途队列。
 上行以板端有效收字节计，下行以 PC 实收且通过序号和载荷校验的通知字节计。
+
+### 经典蓝牙 SPP 与 GATT 通知并发
+
+使用 `RADIO=dual ORION_SPP_GATT_BENCHMARK=1` 构建独立诊断 Host。
+从仓库根目录构建并打包镜像。
+
+```sh
+test_build="$PWD/build/orion-spp-gatt"
+make -C firmware/bouffalo/boards/bl618dg ninja BOARD=bl618dg_orion HOST_PORT=1 \
+  RADIO=dual ORION_SPP_GATT_BENCHMARK=1 BUILD_DIR="$test_build/host"
+cmake --build "$test_build/host" --target post_build
+python3 firmware/bouffalo/tools/prepare_orion_firmware.py \
+  "$test_build/host" "$test_build/orion-spp-gatt.bin"
+```
+
+诊断版启用 SDK 的 RFCOMM SPP 服务和 GATT 测速特征。串口 `spp_bench show` 开启经典蓝牙发现，
+`spp_bench` 读取 RFCOMM 通道、累计接收字节和校验错误，`spp_bench hide` 关闭发现。
+`1206` 支持写入三字节 `[2, 长度低字节, 长度高字节]` 启动指定长度的通知，长度上限为 497 字节。
+写入 `[4, 间隔, PHY]` 请求连接间隔和 PHY。间隔单位为 1.25 ms，PHY 的 `1` 和 `2` 对应 LE 1M 和 LE 2M。
+
+[板端与 Windows 联合测试脚本](../../../tools/test_orion_spp_gatt.py) 从 WSL 串口读取板端 SPP 接收计数，
+并用 Windows 原生 Python 运行 [对端脚本](../../../tools/windows/spp_gatt_throughput.py)。
+Windows Python 环境需要支持 RFCOMM socket 并安装 Bleak。比较单跑与并发时，SPP 由 PC 发往 Orion，
+GATT Notification 由 Orion 发往 PC。两者的吞吐都按接收端有效字节计算。

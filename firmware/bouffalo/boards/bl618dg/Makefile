@@ -2,11 +2,20 @@
 SDK_DEMO_PATH := $(abspath .)
 BOARD := bl618dgdk
 RADIO ?= dual
+ORION_SPP_GATT_BENCHMARK ?= 0
+ifeq ($(filter $(ORION_SPP_GATT_BENCHMARK),0 1),)
+$(error ORION_SPP_GATT_BENCHMARK must be 0 or 1)
+endif
+ifeq ($(ORION_SPP_GATT_BENCHMARK),1)
+ifneq ($(HOST_PORT):$(BOARD):$(RADIO),1:bl618dg_orion:dual)
+$(error ORION_SPP_GATT_BENCHMARK requires HOST_PORT=1 BOARD=bl618dg_orion RADIO=dual)
+endif
+endif
 CPU_MODEL := b0
 ifeq ($(BOARD),bl618dg_orion)
 CPU_MODEL := b1
 BL_SDK_BASE ?= $(abspath ../../../../../bouffalo_sdk)
-BUILD_DIR ?= $(if $(filter 1,$(HOST_PORT)),build-orion-host-$(RADIO)$(if $(filter 1,$(ORION_BLE_PROFILES)),-profiles)$(if $(filter 1,$(ORION_BLE_SMOKE)),-smoke)$(if $(strip $(LCD_CONFIG)),-lcd),$(if $(filter 1,$(AUDIO_TEST)),build-orion-audio,$(if $(strip $(DISPLAY_CONFIG)),build-orion-display,build-orion)))
+BUILD_DIR ?= $(if $(filter 1,$(HOST_PORT)),build-orion-host-$(RADIO)$(if $(filter 1,$(ORION_BLE_PROFILES)),-profiles)$(if $(filter 1,$(ORION_BLE_SMOKE)),-smoke)$(if $(filter 1,$(ORION_SPP_GATT_BENCHMARK)),-spp-gatt)$(if $(strip $(LCD_CONFIG)),-lcd),$(if $(filter 1,$(AUDIO_TEST)),build-orion-audio,$(if $(strip $(DISPLAY_CONFIG)),build-orion-display,build-orion)))
 cmake_definition += -DMPX_SDK_BOARD=$(BOARD)
 ifneq ($(strip $(DISPLAY_GPIO_SOURCE)),)
 cmake_definition += -DMPX_DISPLAY_GPIO_SOURCE="$(abspath $(DISPLAY_GPIO_SOURCE))"
@@ -43,6 +52,7 @@ endif
 endif
 cmake_definition += -DMPX_ORION_BLE_SMOKE=$(ORION_BLE_SMOKE)
 cmake_definition += -DMPX_ORION_BLE_PROFILES=$(ORION_BLE_PROFILES)
+cmake_definition += -DMPX_ORION_SPP_GATT_BENCHMARK=$(ORION_SPP_GATT_BENCHMARK)
 ORION_AOT ?= 1
 cmake_definition += -DMPX_ORION_AOT=$(ORION_AOT)
 ORION_RUNTIME_OPT ?= -O2
