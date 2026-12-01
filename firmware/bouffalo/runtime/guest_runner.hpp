@@ -50,6 +50,7 @@ class GuestRunner final : public runtime::SessionRunner {
 
     [[nodiscard]] bool Initialize(MediaWidgets&);
     void Touch(int32_t x, int32_t y, bool pressed);
+    void CancelTouch();
     [[nodiscard]] bool WantsText() const;
     [[nodiscard]] bool SubmitText(std::string_view text);
     [[nodiscard]] bool NavigateBack();

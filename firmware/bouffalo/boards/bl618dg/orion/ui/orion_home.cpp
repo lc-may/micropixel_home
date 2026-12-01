@@ -87,27 +87,12 @@ constexpr int Scale(int value) { return value * LCD_W / layout::kExtent; }
 constexpr int DesignPixels(int value) { return value * layout::kExtent / LCD_W; }
 
 void Panel(lv_obj_t* object, layout::Bounds bounds, uint32_t color, int radius = 20) {
-    lv_obj_set_pos(object, Scale(bounds.x), Scale(bounds.y));
-    lv_obj_set_size(object, Scale(bounds.width), Scale(bounds.height));
-    lv_obj_set_style_bg_color(object, lv_color_hex(color), 0);
-    lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(object, 0, 0);
-    lv_obj_set_style_pad_all(object, 0, 0);
-    lv_obj_set_style_radius(object, Scale(radius), 0);
-    lv_obj_set_style_shadow_width(object, 0, 0);
-    lv_obj_set_flag(object, LV_OBJ_FLAG_SCROLLABLE, false);
+    host::HomeShellStyle{LCD_W}.Panel(object, bounds, color, radius);
 }
 
 lv_obj_t* Label(lv_obj_t* parent, int x, int y, int width, const char* text, uint32_t color = layout::kText,
                 const lv_font_t* font = nullptr) {
-    auto* label = lv_label_create(parent);
-    lv_obj_set_pos(label, Scale(x), Scale(y));
-    lv_obj_set_width(label, Scale(width));
-    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_label_set_text(label, text);
-    lv_obj_set_style_text_color(label, lv_color_hex(color), 0);
-    lv_obj_set_style_text_font(label, font ? font : &font_orion_home, 0);
-    return label;
+    return host::HomeShellStyle{LCD_W, font ? font : &font_orion_home}.Label(parent, {x, y, width, 0}, text, color);
 }
 
 lv_obj_t* Card(lv_obj_t* parent, layout::Bounds bounds, const char* title) {
@@ -219,8 +204,6 @@ bool OrionHome::Initialize(Callbacks callbacks) {
     Panel(home_, {0, 0, layout::kExtent, layout::kExtent}, layout::kBg, 0);
     lv_obj_set_style_text_font(home_, &font_orion_home, 0);
 
-    Panel(lv_obj_create(home_), {24, 27, 9, 9}, layout::kAmber, 9);
-    Label(home_, 48, 21, 380, "家中 · MicroPixel", layout::kMuted);
     auto* hero = lv_obj_create(home_);
     Panel(hero, layout::kHero, layout::kHeroStart, 30);
     lv_obj_set_style_bg_grad_color(hero, lv_color_hex(layout::kHeroEnd), 0);
@@ -286,38 +269,37 @@ bool OrionHome::Initialize(Callbacks callbacks) {
     auto* apps_card = Card(home_, layout::kApps, "应用");
     Icon(apps_card, icon.x, icon.y, icon.width, unsigned(art::Symbol::Apps));
     count_ = Label(apps_card, 24, 68, 279, "0", layout::kText, &lv_font_montserrat_32);
-    Label(apps_card, 24, 137, 279, "全部应用与系统音量", layout::kMuted);
+    Label(apps_card, 24, 137, 279, "全部应用", layout::kMuted);
     lv_obj_add_event_cb(apps_card, ToggleCatalog, LV_EVENT_SHORT_CLICKED, this);
     Panel(lv_obj_create(home_), layout::kPageIndicator, layout::kAmber, 5);
     auto* catalog_page = lv_obj_create(home_);
     Panel(catalog_page, layout::kCatalogIndicator, 0x3a4248, 4);
     lv_obj_set_ext_click_area(catalog_page, Scale(23));
     lv_obj_add_event_cb(catalog_page, ToggleCatalog, LV_EVENT_SHORT_CLICKED, this);
-    status_ = Label(home_, 24, 670, 672, "", layout::kMuted);
-    lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_CENTER, 0);
-
     catalog_overlay_ = lv_obj_create(home_);
     Panel(catalog_overlay_, {0, 0, layout::kExtent, layout::kExtent}, layout::kBg, 0);
-    Label(catalog_overlay_, 24, 25, 300, "全部应用", layout::kText);
-    auto* close = Card(catalog_overlay_, {612, 0, 84, 84}, "");
-    Icon(close, 25, 25, 34, unsigned(art::Symbol::Close));
-    lv_obj_add_event_cb(close, ToggleCatalog, LV_EVENT_SHORT_CLICKED, this);
-    catalog_ = lv_obj_create(catalog_overlay_);
-    Panel(catalog_, layout::kCatalog, layout::kBg, 0);
-    lv_obj_set_flag(catalog_, LV_OBJ_FLAG_SCROLLABLE, true);
-    lv_obj_set_scroll_dir(catalog_, LV_DIR_VER);
-    Label(catalog_overlay_, 24, 642, 88, "音量", layout::kMuted);
-    auto* volume = lv_slider_create(catalog_overlay_);
-    lv_obj_set_pos(volume, Scale(120), Scale(642));
-    lv_obj_set_size(volume, Scale(264), Scale(12));
-    lv_obj_set_ext_click_area(volume, Scale(30));
-    lv_slider_set_range(volume, 0, 100);
-    lv_slider_set_value(volume, 70, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(volume, lv_color_hex(layout::kAmber), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(volume, lv_color_hex(layout::kText), LV_PART_KNOB);
-    lv_obj_add_event_cb(volume, ChangeVolume, LV_EVENT_VALUE_CHANGED, this);
+    Label(catalog_overlay_, layout::kLauncherTitle, "全部应用", layout::kText);
+    auto* back_to_home = Card(catalog_overlay_, layout::kLauncherBack, "");
+    Icon(back_to_home, 25, 18, 34, unsigned(art::Symbol::Close));
+    lv_obj_add_event_cb(back_to_home, ToggleCatalog, LV_EVENT_SHORT_CLICKED, this);
+
+    launcher_.Create(
+        catalog_overlay_, LCD_W, &OrionFontFallback(),
+        [](void* context, uint32_t app) { static_cast<OrionHome*>(context)->OpenApp(app); },
+        [](void* context, lv_obj_t* parent, int x, int y, int size, unsigned symbol) {
+            static_cast<OrionHome*>(context)->Icon(parent, x, y, size, symbol);
+        },
+        this);
+    const host::HomeShellStyle style{LCD_W, &OrionFontFallback()};
+    close_ = style.Button(catalog_overlay_, layout::kLauncherCloseApp, "关闭当前应用", CloseApp, this);
     lv_obj_set_flag(catalog_overlay_, LV_OBJ_FLAG_HIDDEN, true);
     if (callbacks_.manage) InitializeManagement();
+
+    auto* top = lv_display_get_layer_top(display_);
+    controls_.Create(top, LCD_W, LCD_H, &OrionFontFallback(), 70, callbacks_.volume, callbacks_.context,
+                     callbacks_.settings);
+    launch_feedback_.Create(top, LCD_W, LCD_H, &OrionFontFallback());
+    InitializeAlarm();
 
     lv_timer_handler();
 #if defined(LCD_BACKLIGHT_EN) && LCD_BACKLIGHT_EN
@@ -328,27 +310,26 @@ bool OrionHome::Initialize(Callbacks callbacks) {
 }
 
 void OrionHome::InitializeManagement() {
-    auto* manage_button = Card(catalog_overlay_, {420, 12, 174, 60}, "");
-    Label(manage_button, 20, 16, 140, "应用管理", layout::kText, &OrionFontFallback());
-    lv_obj_add_event_cb(manage_button, OpenManagement, LV_EVENT_SHORT_CLICKED, this);
+    const host::HomeShellStyle style{LCD_W, &OrionFontFallback()};
+    style.Button(catalog_overlay_, layout::kLauncherAction, "应用管理", OpenManagement, this);
 
     manage_ = lv_obj_create(home_);
     Panel(manage_, {0, 0, layout::kExtent, layout::kExtent}, layout::kBg, 0);
-    Label(manage_, 24, 23, 540, "应用管理", layout::kText, &OrionFontFallback());
-    auto* close = Card(manage_, {612, 0, 84, 84}, "");
-    Icon(close, 25, 25, 34, unsigned(art::Symbol::Close));
+    Label(manage_, layout::kLauncherTitle, "应用管理", layout::kText, &OrionFontFallback());
+    auto* close = Card(manage_, layout::kLauncherBack, "");
+    Icon(close, 25, 18, 34, unsigned(art::Symbol::Close));
     lv_obj_add_event_cb(close, CloseManagement, LV_EVENT_SHORT_CLICKED, this);
-    manage_space_ = Label(manage_, 24, 62, 580, "", layout::kMuted, &OrionFontFallback());
-    manage_status_ = Label(manage_, 24, 116, 672, "", layout::kText, &OrionFontFallback());
-    confirm_ = Card(manage_, {24, 155, 142, 60}, "");
+    manage_space_ = Label(manage_, 24, 135, 580, "", layout::kMuted, &OrionFontFallback());
+    manage_status_ = Label(manage_, 24, 183, 672, "", layout::kText, &OrionFontFallback());
+    confirm_ = Card(manage_, {24, 219, 142, 60}, "");
     Label(confirm_, 19, 15, 110, "确认", layout::kText, &OrionFontFallback());
     lv_obj_add_event_cb(confirm_, ConfirmManagement, LV_EVENT_SHORT_CLICKED, this);
-    cancel_ = Card(manage_, {182, 155, 142, 60}, "");
+    cancel_ = Card(manage_, {182, 219, 142, 60}, "");
     Label(cancel_, 19, 15, 110, "取消", layout::kText, &OrionFontFallback());
     lv_obj_add_event_cb(cancel_, CancelManagement, LV_EVENT_SHORT_CLICKED, this);
 
     managed_apps_ = lv_obj_create(manage_);
-    Panel(managed_apps_, {24, 235, 672, 460}, layout::kBg, 0);
+    Panel(managed_apps_, {24, 294, 672, 401}, layout::kBg, 0);
     lv_obj_add_flag(managed_apps_, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(managed_apps_, LV_DIR_VER);
     lv_obj_add_flag(manage_, LV_OBJ_FLAG_HIDDEN);
@@ -356,15 +337,14 @@ void OrionHome::InitializeManagement() {
 }
 
 void OrionHome::ClearApps() {
-    if (!catalog_) return;
-    lv_obj_clean(catalog_);
+    if (!catalog_overlay_) return;
+    launcher_.Clear();
     for (auto* card : {clock_card_, weather_card_, weather_button_, music_card_}) lv_obj_remove_event_cb(card, Launch);
     for (const auto& shortcut : {light_shortcut_, ac_shortcut_}) {
         lv_obj_remove_event_cb(shortcut.card, Launch);
         lv_obj_add_state(shortcut.card, LV_STATE_DISABLED);
         lv_obj_remove_flag(shortcut.status, LV_OBJ_FLAG_HIDDEN);
     }
-    count_apps_ = 0;
     lv_label_set_text_static(count_, "0");
     if (managed_apps_) lv_obj_clean(managed_apps_);
     managed_count_ = 0;
@@ -432,19 +412,11 @@ void OrionHome::BindShortcut(const Shortcut& shortcut, AppTile& app) {
 }
 
 void OrionHome::AddApp(uint32_t index, const char* title, std::string_view app_id, HomeAppRole role) {
-    if (!catalog_) return;
+    if (!catalog_overlay_ || index >= apps_.size()) return;
     auto& entry = apps_[index];
     entry = {this, index};
-    auto* tile = lv_button_create(catalog_);
-    Panel(tile, layout::AppTile(count_apps_++), layout::kSurface, 24);
-    auto* badge = lv_obj_create(tile);
-    Panel(badge, {16, 24, 52, 52}, layout::kRaised, 26);
-    lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
-    Icon(tile, 25, 33, 34, unsigned(host::HomeAppIcon(app_id)));
-    Label(tile, 84, 22, 224, title, layout::kText, &OrionFontFallback());
-    Label(tile, 84, 56, 224, "点击打开", layout::kMuted);
-    Bind(tile, entry);
-    lv_label_set_text_fmt(count_, "%u", static_cast<unsigned>(count_apps_));
+    launcher_.Add(index, title, unsigned(host::HomeAppIcon(app_id)));
+    lv_label_set_text_fmt(count_, "%u", static_cast<unsigned>(launcher_.Count()));
 
     switch (role) {
         case HomeAppRole::kClock:
@@ -468,7 +440,28 @@ void OrionHome::AddApp(uint32_t index, const char* title, std::string_view app_i
     }
 }
 
-void OrionHome::Update(const micropixel_wall_time_t& wall) {
+void OrionHome::Update(const micropixel_wall_time_t& wall, const host::ManagerSnapshot& snapshot, bool launch_queued,
+                       bool wifi_online, bool settings_available, bool ringing) {
+    launcher_.Update(snapshot);
+    if (snapshot.foreground >= 0) last_app_ = snapshot.foreground;
+    const bool can_close = last_app_ >= 0 && (snapshot.apps[last_app_].state == host::AppState::kRunning ||
+                                              snapshot.apps[last_app_].state == host::AppState::kSuspended);
+    lv_obj_set_state(close_, LV_STATE_DISABLED, !can_close);
+    launch_feedback_.Update(snapshot, launch_queued);
+    if (ringing || launch_feedback_.Visible()) controls_.Show(false);
+    controls_.Update(snapshot.foreground < 0 && !ringing, wall, wifi_online ? "Wi-Fi 在线" : "Wi-Fi 离线");
+    controls_.SetSettingsAvailable(settings_available);
+    if (!ringing) launch_feedback_.Raise();
+    if ((ringing || launch_feedback_.Visible()) && front_pressed_ && touch_route_ == TouchRoute::kGuest) {
+        callbacks_.cancel_touch(callbacks_.context);
+        touch_route_ = TouchRoute::kIgnored;
+    }
+    lv_obj_set_flag(alarm_, LV_OBJ_FLAG_HIDDEN, !ringing);
+    if (ringing) {
+        lv_obj_move_foreground(alarm_);
+        lv_obj_set_state(alarm_pause_, LV_STATE_DISABLED,
+                         !music_online_ || !(music_.data.flags & MICROPIXEL_WIDGET_PLAYING) || music_pending_);
+    }
     const uint64_t minute = wall.valid ? wall.utc / 60 : 0;
     if (last_minute_ != minute || last_offset_ != wall.offset_minutes) {
         last_minute_ = minute;
@@ -506,10 +499,6 @@ void OrionHome::UpdateWeather(const WeatherState& state) {
     lv_image_set_src(weather_icon_, &icons_->weather[icon].image);
 }
 
-void OrionHome::LaunchStatus(const char* text) {
-    if (status_) lv_label_set_text_static(status_, text);
-}
-
 void OrionHome::UpdateMusic(MediaWidgets& widgets) {
     bool pending{};
     if (!widgets.Read(music_, pending)) return;
@@ -544,11 +533,13 @@ void OrionHome::NextTrack(lv_event_t* event) {
     home.callbacks_.media_action(home.callbacks_.context, home.music_, MICROPIXEL_ACTION_NEXT_TRACK, 0);
 }
 
+void OrionHome::OpenApp(uint32_t app) {
+    if (!launch_feedback_.Pending()) callbacks_.launch(callbacks_.context, app);
+}
+
 void OrionHome::Launch(lv_event_t* event) {
     auto& tile = *static_cast<AppTile*>(lv_event_get_user_data(event));
-    auto& home = *tile.owner;
-    lv_obj_set_flag(home.catalog_overlay_, LV_OBJ_FLAG_HIDDEN, true);
-    home.callbacks_.launch(home.callbacks_.context, tile.app);
+    tile.owner->OpenApp(tile.app);
 }
 
 void OrionHome::Back(lv_event_t* event) {
@@ -562,37 +553,66 @@ void OrionHome::ToggleCatalog(lv_event_t* event) {
                     !lv_obj_has_flag(home.catalog_overlay_, LV_OBJ_FLAG_HIDDEN));
 }
 
-void OrionHome::ChangeVolume(lv_event_t* event) {
-    const auto& callbacks = static_cast<OrionHome*>(lv_event_get_user_data(event))->callbacks_;
-    callbacks.volume(callbacks.context, static_cast<uint8_t>(lv_slider_get_value(lv_event_get_target_obj(event))));
+void OrionHome::CloseApp(lv_event_t* event) {
+    auto& home = *static_cast<OrionHome*>(lv_event_get_user_data(event));
+    if (home.last_app_ >= 0) home.callbacks_.stop(home.callbacks_.context, home.last_app_);
+}
+
+void OrionHome::InitializeAlarm() {
+    const host::HomeShellStyle style{LCD_W, &OrionFontFallback()};
+    alarm_ = lv_obj_create(lv_display_get_layer_top(display_));
+    style.Panel(alarm_, {0, 0, layout::kExtent, layout::kExtent}, 0x292017, 0);
+    lv_obj_set_flag(alarm_, LV_OBJ_FLAG_CLICKABLE, true);
+    style.Label(alarm_, {24, 180, 672, 0}, "闹钟提醒", layout::kAmber, LV_TEXT_ALIGN_CENTER);
+    style.Label(alarm_, {24, 262, 672, 0}, "到时间了", layout::kText, LV_TEXT_ALIGN_CENTER);
+    style.Button(alarm_, {24, 568, 324, 100}, "停止响铃", StopAlarm, this);
+    alarm_pause_ = style.Button(alarm_, {372, 568, 324, 100}, "暂停音乐", TogglePlayback, this);
+    lv_obj_set_flag(alarm_, LV_OBJ_FLAG_HIDDEN, true);
+}
+
+void OrionHome::StopAlarm(lv_event_t* event) {
+    auto& home = *static_cast<OrionHome*>(lv_event_get_user_data(event));
+    home.callbacks_.stop_alarm(home.callbacks_.context);
 }
 
 void OrionHome::ReadTouch(lv_indev_t* pointer, lv_indev_data_t* data) {
     auto& home = *static_cast<OrionHome*>(lv_indev_get_user_data(pointer));
     const auto touch = home.touch_.Poll();
     const bool showing_guest = lv_display_get_screen_active(home.display_) == home.guest_;
+    const bool modal = home.controls_.Visible() || home.launch_feedback_.Visible() ||
+                       !lv_obj_has_flag(home.alarm_, LV_OBJ_FLAG_HIDDEN);
     if (touch.pressed && !home.front_pressed_) {
-        const bool in_guest_content = touch.y < static_cast<int32_t>(GuestPanel::kContentHeight);
-        const bool keyboard = home.text_panel_ && !lv_obj_has_flag(home.text_panel_, LV_OBJ_FLAG_HIDDEN);
-        home.touch_route_ = !showing_guest      ? TouchRoute::kHome
-                            : !in_guest_content ? TouchRoute::kNavigation
-                            : keyboard          ? TouchRoute::kKeyboard
-                                                : TouchRoute::kGuest;
-        home.home_swipe_ = home.touch_route_ == TouchRoute::kNavigation && touch.y >= LCD_H - 22 &&
-                           touch.x >= LCD_W / 2 - 54 && touch.x < LCD_W / 2 + 54;
+        const bool keyboard =
+            showing_guest && home.text_panel_ && !lv_obj_has_flag(home.text_panel_, LV_OBJ_FLAG_HIDDEN);
+        if (modal) {
+            home.touch_route_ = TouchRoute::kModal;
+        } else if ((!keyboard || touch.y >= static_cast<int32_t>(GuestPanel::kContentHeight)) &&
+                   home.gesture_.Begin(touch.x, touch.y, LCD_W, LCD_H, showing_guest)) {
+            home.touch_route_ = TouchRoute::kReserved;
+        } else if (!showing_guest) {
+            home.touch_route_ = TouchRoute::kHome;
+        } else if (touch.y >= static_cast<int32_t>(GuestPanel::kContentHeight)) {
+            home.touch_route_ = TouchRoute::kNavigation;
+        } else {
+            home.touch_route_ = keyboard ? TouchRoute::kKeyboard : TouchRoute::kGuest;
+        }
     }
-    const bool host_pressed =
-        touch.pressed && (home.touch_route_ == TouchRoute::kKeyboard ||
-                          home.touch_route_ == (showing_guest ? TouchRoute::kNavigation : TouchRoute::kHome));
-    if (showing_guest && home.touch_route_ == TouchRoute::kGuest && (touch.pressed || home.front_pressed_)) {
+    if (home.touch_route_ == TouchRoute::kReserved && touch.pressed) {
+        const auto action = home.gesture_.Move(touch.x, touch.y);
+        if (action == host::HomeGesture::Action::kControls) home.controls_.Show(true);
+        if (action == host::HomeGesture::Action::kHome) home.callbacks_.home(home.callbacks_.context);
+    }
+    if (!touch.pressed) home.gesture_.End();
+
+    if (showing_guest && !modal && home.touch_route_ == TouchRoute::kGuest && (touch.pressed || home.front_pressed_)) {
         const int32_t y = std::min(touch.y, static_cast<int32_t>(GuestPanel::kContentHeight - 1));
         home.callbacks_.touch(home.callbacks_.context, touch.x, y, touch.pressed);
-    } else if (showing_guest && home.home_swipe_ && touch.pressed && touch.y < LCD_H - 68) {
-        home.home_swipe_ = false;
-        lv_indev_wait_release(pointer);
-        home.callbacks_.home(home.callbacks_.context);
     }
-    if (!touch.pressed) home.home_swipe_ = false;
+    const bool host_pressed =
+        touch.pressed &&
+        (modal ? home.touch_route_ == TouchRoute::kModal
+               : home.touch_route_ == TouchRoute::kKeyboard ||
+                     home.touch_route_ == (showing_guest ? TouchRoute::kNavigation : TouchRoute::kHome));
     home.front_pressed_ = touch.pressed;
     data->point = {touch.x, touch.y};
     data->state = host_pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
@@ -642,7 +662,11 @@ void OrionHome::ShowKeyboard(bool visible) {
 
 lv_obj_t* OrionHome::GuestSurface(bool visible) {
     auto* requested = visible ? guest_ : home_;
-    if (lv_display_get_screen_active(display_) != requested) lv_screen_load(requested);
+    if (lv_display_get_screen_active(display_) != requested) {
+        if (visible) lv_obj_set_flag(catalog_overlay_, LV_OBJ_FLAG_HIDDEN, true);
+        controls_.Show(false);
+        lv_screen_load(requested);
+    }
     return visible ? guest_ : nullptr;
 }
 

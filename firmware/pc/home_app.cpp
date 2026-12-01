@@ -255,13 +255,12 @@ lv_obj_t* HomeApp::Icon(lv_obj_t* parent, int x, int y, int size, unsigned symbo
 }
 void HomeApp::Show(int width, int height) {
     Hide();
-    width_ = width;
-    height_ = height;
+    extent_ = std::min(width, height);
     root_ = lv_obj_create(lv_layer_top());
     lv_obj_set_size(root_, 720, 720);
     Panel(root_, kBg, 0);
     if (fonts_.body) lv_obj_set_style_text_font(root_, fonts_.body, 0);
-    auto scale = std::min(width, height) * 256 / 720;
+    auto scale = extent_ * 256 / 720;
     lv_obj_set_style_transform_scale_x(root_, scale, 0);
     lv_obj_set_style_transform_scale_y(root_, scale, 0);
     lv_obj_set_style_transform_pivot_x(root_, 0, 0);
@@ -366,25 +365,33 @@ void HomeApp::Show(int width, int height) {
     auto* page2 = lv_obj_create(root_);
     Place(page2, layout::kCatalogIndicator);
     Panel(page2, 0x3a4248, 4);
-    catalog_overlay_ = lv_obj_create(root_);
-    lv_obj_set_size(catalog_overlay_, 720, 720);
-    Panel(catalog_overlay_, kBg, 0);
-    Label(catalog_overlay_, 24, 88, 300, "全部应用", kText);
-    Button(catalog_overlay_, 360, 73, 252, 70, "应用市场", kMarket, Action, this);
-    auto* catalog_back = Button(catalog_overlay_, 612, 73, 84, 70, "", kApps, Action, this);
-    Icon(catalog_back, 25, 18, 34, unsigned(art::Symbol::Close));
+    // Keep the scrollable launcher in physical pixels, as on Orion. Moving focus
+    // to a scroll child in a scaled 720 px root can scroll the top layer itself.
+    catalog_overlay_ = lv_obj_create(lv_layer_top());
+    const host::HomeShellStyle shell{extent_, extent_ < 600 ? fonts_.compact : fonts_.body};
+    shell.Panel(catalog_overlay_, {0, 0, layout::kExtent, layout::kExtent}, kBg, 0);
+    lv_obj_set_pos(catalog_overlay_, (width - extent_) / 2, (height - extent_) / 2);
+    shell.Label(catalog_overlay_, layout::kLauncherTitle, "全部应用", kText);
+    auto* market = shell.Button(catalog_overlay_, layout::kLauncherAction, "应用市场", Action, this);
+    lv_obj_set_user_data(market, reinterpret_cast<void*>(kMarket));
+    auto* catalog_back = shell.Button(catalog_overlay_, layout::kLauncherBack, "", Action, this);
+    lv_obj_set_user_data(catalog_back, reinterpret_cast<void*>(kApps));
+    Icon(catalog_back, shell.Px(25), shell.Px(18), shell.Px(34), unsigned(art::Symbol::Close));
     launcher_.Create(
-        catalog_overlay_, layout::kExtent, fonts_.body,
+        catalog_overlay_, extent_, shell.font,
         [](void* context, uint32_t app) { static_cast<HomeApp*>(context)->requested = int(app); },
         [](void* context, lv_obj_t* parent, int x, int y, int size, unsigned symbol) {
-            static_cast<HomeApp*>(context)->Icon(parent, x, y, size, symbol);
+            auto& home = *static_cast<HomeApp*>(context);
+            const host::HomeShellStyle style{home.extent_};
+            home.Icon(parent, style.Px(x), style.Px(y), style.Px(size), symbol);
         },
         this);
     for (uint32_t i = 0; i < apps_.size(); ++i) {
         if (apps_[i]->available)
             launcher_.Add(i, apps_[i]->title.c_str(), unsigned(host::HomeAppIcon(apps_[i]->app_id)));
     }
-    close_ = Button(catalog_overlay_, 444, 612, 252, 84, "关闭当前应用", kClose, Action, this);
+    close_ = shell.Button(catalog_overlay_, layout::kLauncherCloseApp, "关闭当前应用", Action, this);
+    lv_obj_set_user_data(close_, reinterpret_cast<void*>(kClose));
     lv_obj_set_hidden(catalog_overlay_, true);
     clock_second_ = UINT64_MAX;
     updated_at_ = 0;
@@ -469,6 +476,7 @@ void HomeApp::Update() {
 }
 void HomeApp::Hide() {
     if (LauncherVisible()) scroll_y_ = launcher_.ScrollY();
+    if (catalog_overlay_) lv_obj_delete(catalog_overlay_);
     if (root_) lv_obj_delete(root_);
     root_ = catalog_overlay_ = nullptr;
     launcher_.Forget();

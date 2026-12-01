@@ -13,7 +13,7 @@
 namespace micropixel::pc {
 class AppSessions;
 struct HomeFonts {
-    const lv_font_t *clock{}, *temperature{}, *body{}, *value{};
+    const lv_font_t *clock{}, *temperature{}, *body{}, *value{}, *compact{};
 };
 // Host system application. All methods run on the UI thread under the LVGL lock.
 class HomeApp final {
@@ -48,7 +48,7 @@ class HomeApp final {
     lv_obj_t *root_{}, *running_title_{}, *status_{}, *resume_{}, *pause_{}, *close_{};
     int32_t scroll_y_{};
     int64_t updated_at_{};
-    int width_{}, height_{};
+    int extent_{};
     lv_obj_t *catalog_overlay_{}, *weather_city_{}, *weather_value_{}, *weather_condition_{}, *date_{}, *time_{},
         *alarm_time_{}, *agenda_title_{}, *agenda_subtitle_{}, *weather_refresh_{}, *next_{}, *weather_icon_{};
     std::vector<uint8_t> weather_pixels_;

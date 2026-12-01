@@ -46,11 +46,12 @@ class HomeLauncher final {
         lv_obj_set_user_data(tile, reinterpret_cast<void*>(static_cast<uintptr_t>(app)));
         lv_obj_add_event_cb(tile, OpenApp, LV_EVENT_SHORT_CLICKED, this);
         auto* badge = lv_obj_create(tile);
-        style_.Panel(badge, {48, 10, 54, 54}, home_layout::kRaised, 27);
+        style_.Panel(badge, {48, 8, 54, 54}, home_layout::kRaised, 27);
         lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
-        icon_(context_, tile, 58, 20, 34, icon);
-        style_.Label(tile, {5, 68, 140, 0}, title, home_layout::kText, LV_TEXT_ALIGN_CENTER);
-        states_[app] = style_.Label(tile, {5, 94, 140, 0}, "点击打开", home_layout::kMuted, LV_TEXT_ALIGN_CENTER);
+        icon_(context_, tile, 58, 18, 34, icon);
+        auto* name = style_.Label(tile, {5, 63, 140, 0}, title, home_layout::kText, LV_TEXT_ALIGN_CENTER);
+        lv_obj_set_height(name, lv_font_get_line_height(lv_obj_get_style_text_font(name, LV_PART_MAIN)));
+        states_[app] = style_.Label(tile, {5, 92, 140, 0}, "点击打开", home_layout::kMuted, LV_TEXT_ALIGN_CENTER);
     }
 
     void Update(const ManagerSnapshot& snapshot) {

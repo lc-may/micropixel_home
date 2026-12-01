@@ -99,11 +99,13 @@ def main():
                 wait("SYSTEM controls closed", escape)
                 HomeHandler.audio = longer_audio
                 HomeHandler.resolve_id = 1002
+
                 def swipe_home():
                     event(6, 0, 360, 706)
                     event(4, 1, 360, 706)
                     event(6, 0, 360, 605)
                     event(5, 1, 360, 605)
+
                 wait("APP_SHELL background: micropixel.netease-music", swipe_home)
                 before = log_path.read_text().count("APP_SHELL foreground:")
                 escape()  # Esc on Home must keep the app in the background.
@@ -152,13 +154,39 @@ def main():
                 wait_for("HOME visible: running=none apps=2")
             scenario("close", close, 12 if rv32 else 9)
             assert not LoginHandler.failures, LoginHandler.failures
+
+            def failed_launch(click, event, wait_for, log_path, process, escape):
+                wait, _, _ = helpers(event, log_path)
+                wait_for("HOME visible: running=none apps=1")
+                click(360, 380)
+                stopped = "APP_SHELL stopped: micropixel.pc.main_failure"
+                wait(stopped, lambda: click(66, 143))
+                event.key(0xffc9)  # F12 captures the 480 x 480 error dialog.
+                screenshot = output / "navigation.png"
+                deadline = time.monotonic() + 4
+                while not screenshot.exists() and time.monotonic() < deadline:
+                    time.sleep(.05)
+                time.sleep(.1)
+                with Image.open(screenshot) as image:
+                    assert image.size == (480, 480)
+                    assert image.convert("RGB").getpixel((105, 210)) == (36, 42, 47)
+                (results / "launch-failure-480.png").write_bytes(screenshot.read_bytes())
+                escape()
+                wait(stopped, lambda: click(66, 143))
+                escape()
+                wait("HOME catalog closed", escape)
+
+            (output / "navigation.png").unlink(missing_ok=True)
+            broken = ROOT / "build/pc-apps/main_failure/main_failure.pc.json"
+            navigate_x11(env, output, ["--home", "--width", "480", "--height", "480", broken], failed_launch,
+                         seconds=10, wait_seconds=5)
     finally:
         for server in servers:
             server.shutdown()
             server.server_close()
         for thread in threads:
             thread.join()
-    print("PASS Esc preserves background stereo audio/auto-next and login, Home Esc stays Home, explicit close, input isolation, market coexistence, same-session resume and ordered Guest replacement")
+    print("PASS system controls, bottom swipe, launcher and market navigation, background audio, session reuse, explicit stop and 480px launch failure recovery")
 
 
 if __name__ == "__main__":

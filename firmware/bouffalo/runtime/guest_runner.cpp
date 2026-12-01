@@ -318,6 +318,19 @@ void GuestRunner::Touch(int32_t x, int32_t y, bool pressed) {
     }
 }
 
+void GuestRunner::CancelTouch() {
+    if (!session_ || !touch_pressed_ || phase_.load(std::memory_order_acquire) != Phase::kRunning) return;
+    touch_pressed_ = false;
+    micropixel_event_t event{.size = sizeof(event),
+                             .event_id = MICROPIXEL_INPUT_EVENT_TOUCH,
+                             .service_id = MICROPIXEL_SERVICE_INPUT,
+                             .timestamp_us = static_cast<uint64_t>(bflb_mtimer_get_time_us() - session_->origin_us),
+                             .sequence = ++touch_sequence_};
+    const micropixel_touch_event_payload_t touch{.x = touch_x_, .y = touch_y_, .phase = MICROPIXEL_TOUCH_CANCEL};
+    std::memcpy(event.payload, &touch, sizeof(touch));
+    (void)session_->events.PushAdvisory(event);
+}
+
 bool GuestRunner::NavigateBack() {
     if (!session_ || phase_.load(std::memory_order_acquire) != Phase::kRunning) return false;
     const micropixel_event_t event{

@@ -62,7 +62,7 @@ class HomeOverlay final {
         lv_slider_set_value(slider, volume, LV_ANIM_OFF);
         lv_label_set_text_fmt(volume_value_, "%u%%", unsigned(volume));
         lv_obj_add_event_cb(slider, Volume, LV_EVENT_VALUE_CHANGED, this);
-        if (open_settings_) style_.Button(panel, {26, 207, 620, 64}, "网络和设备设置", Settings, this);
+        if (open_settings_) settings_ = style_.Button(panel, {26, 207, 620, 64}, "网络和设备设置", Settings, this);
         lv_obj_add_flag(bar_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(scrim_, LV_OBJ_FLAG_HIDDEN);
     }
@@ -84,6 +84,10 @@ class HomeOverlay final {
             status_text_ = status;
             lv_label_set_text_static(status_, status);
         }
+    }
+
+    void SetSettingsAvailable(bool available) {
+        if (settings_) lv_obj_set_state(settings_, LV_STATE_DISABLED, !available);
     }
 
     bool Visible() const { return scrim_ && !lv_obj_has_flag(scrim_, LV_OBJ_FLAG_HIDDEN); }
@@ -111,7 +115,7 @@ class HomeOverlay final {
     }
 
     HomeShellStyle style_;
-    lv_obj_t *bar_{}, *scrim_{}, *clock_{}, *status_{}, *volume_value_{};
+    lv_obj_t *bar_{}, *scrim_{}, *clock_{}, *status_{}, *volume_value_{}, *settings_{};
     SetVolume set_volume_{};
     OpenSettings open_settings_{};
     void* context_{};

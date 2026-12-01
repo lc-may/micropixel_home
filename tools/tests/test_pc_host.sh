@@ -170,6 +170,8 @@ if [[ "${1:-}" == "--widgets" ]]; then
 fi
 if [[ "${1:-}" == "--launcher" ]]; then
     shift
+    bash tools/pc.sh build > build/pc-test-results/launcher-host.build.log 2>&1
+    python3 tools/pc.py guest/tests/conformance/main_failure.cpp
     python3 tools/pc.py guest/apps/netease-music
     python3 tools/pc.py guest/tests/conformance/timer_counter.cpp
     exec python3 tools/tests/test_pc_launcher.py "$@"

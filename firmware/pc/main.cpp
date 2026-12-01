@@ -335,6 +335,7 @@ int main(int argc, char** argv) {
     }
     lv_sdl_window_set_resizeable(display, false);
     lv_sdl_window_set_title(display, "MicroPixel PC");
+    lv_obj_set_scrollable(lv_display_get_layer_top(display), false);
     auto* mouse = lv_sdl_mouse_create();
     lv_indev_set_display(mouse, display);
     auto* keyboard = lv_sdl_keyboard_create();
@@ -481,13 +482,15 @@ int main(int argc, char** argv) {
                          {.clock = screen_font.display_time,
                           .temperature = screen_font.display_temperature,
                           .body = screen_font.guest_font_adapters[1].source,
-                          .value = screen_font.guest_font_adapters[3].source});
+                          .value = screen_font.guest_font_adapters[3].source,
+                          .compact = screen_font.guest_font_adapters[0].source});
         pc::AlarmOverlay alarm_overlay(sessions, screen_font.display_alarm, screen_font.guest_font_adapters[2].source);
         pc::Market market;
+        const auto* shell_font =
+            screen_font.guest_font_adapters[std::min(options.width, options.height) < 600 ? 0 : 1].source;
         micropixel::host::HomeOverlay controls;
         controls.Create(
-            lv_layer_top(), options.width, options.height, screen_font.guest_font_adapters[2].source,
-            audio.MasterVolume(),
+            lv_layer_top(), options.width, options.height, shell_font, audio.MasterVolume(),
             [](void* context, uint8_t percent) {
                 static_cast<pc::SdlAudio*>(context)->SetMasterVolume(percent);
                 std::fprintf(stderr, "SYSTEM volume=%u\n", unsigned(percent));
@@ -495,8 +498,7 @@ int main(int argc, char** argv) {
             &audio);
         micropixel::host::HomeGesture gesture;
         micropixel::host::HomeLaunchFeedback launch_feedback;
-        launch_feedback.Create(lv_layer_top(), options.width, options.height,
-                               screen_font.guest_font_adapters[2].source);
+        launch_feedback.Create(lv_layer_top(), options.width, options.height, shell_font);
         if (options.market)
             market.Show(options.market_app);
         else
@@ -581,17 +583,22 @@ int main(int argc, char** argv) {
             home.SetRunning(session ? apps[active_index].get() : nullptr);
             home.Update();
             market.Update();
-            controls.Update(home.Visible(), sessions.Clock(), "PC");
+            controls.Update(home.Visible() && !alarm_overlay.Visible(), sessions.Clock(), "PC");
             launch_feedback.Update(snapshot, requested_front >= 0);
             if (launch_feedback.Visible()) {
                 controls.Show(false);
-                launch_feedback.Raise();
+                if (!alarm_overlay.Visible()) launch_feedback.Raise();
             }
             alarm_overlay.Update(options.width, options.height);
             if (alarm_overlay.Visible()) controls.Show(false);
-            lv_indev_enable(keyboard, alarm_overlay.Visible() || (!controls.Visible() && !launch_feedback.Visible()));
+            const bool shell_modal = controls.Visible() || launch_feedback.Visible();
+            lv_indev_set_group(keyboard, alarm_overlay.Visible() || !shell_modal ? focus : nullptr);
             lv_timer_handler();
             esp_lv_adapter_unlock();
+            const bool guest_input_ready =
+                foreground && !alarm_overlay.Visible() && !controls.Visible() && !launch_feedback.Visible();
+            if (foreground) input.SetFocused(guest_input_ready);
+            if (!guest_input_ready) finger_down = false;
             static std::array<SDL_Event, 256> pending;
             size_t count;
             bool overflow;
@@ -603,7 +610,7 @@ int main(int argc, char** argv) {
                 overflow = events.overflow;
                 events.overflow = false;
             }
-            const bool wants_text = session && foreground && !controls.Visible() && input.TextEnabled();
+            const bool wants_text = guest_input_ready && input.TextEnabled();
             if (wants_text != text_active) {
                 text_active = wants_text;
                 if (text_active)
@@ -705,17 +712,15 @@ int main(int argc, char** argv) {
                     {static_cast<uint64_t>(esp_timer_get_time()), 1, 0, 0, 0, device::TouchPhase::kCancel});
             }
             if (toggle_controls) {
-                if (session && foreground && finger_down) {
-                    finger_down = false;
-                    (void)input.InjectTouch(
-                        {static_cast<uint64_t>(esp_timer_get_time()), 1, 0, 0, 0, device::TouchPhase::kCancel});
-                }
                 esp_lv_adapter_lock(-1);
-                controls.Show(!controls.Visible());
-                std::fprintf(stderr, "SYSTEM controls %s\n", controls.Visible() ? "opened" : "closed");
+                const bool opening = !controls.Visible();
+                controls.Show(opening);
+                std::fprintf(stderr, "SYSTEM controls %s\n", opening ? "opened" : "closed");
                 if (gesture.Reserved()) lv_indev_wait_release(mouse);
-                lv_indev_enable(keyboard, !controls.Visible());
+                lv_indev_set_group(keyboard, opening ? nullptr : focus);
                 esp_lv_adapter_unlock();
+                if (foreground) input.SetFocused(!opening);
+                if (opening) finger_down = false;
             }
             if (back && market.Visible()) {
                 esp_lv_adapter_lock(-1);

@@ -66,6 +66,16 @@ micropixel_wall_time_t AlarmHost::ReadClock(uint64_t now_ms) {
     return clock_.Now(Utc(now_ms));
 }
 
+bool AlarmHost::Ringing() {
+    Lock lock(lock_);
+    return alarms_.Ringing();
+}
+
+void AlarmHost::StopRinging() {
+    Lock lock(lock_);
+    alarms_.StopRinging();
+}
+
 void AlarmHost::Process(uint64_t now_ms, platform::audio::AudioEngine& audio) {
     bool play = false;
     {

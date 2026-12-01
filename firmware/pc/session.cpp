@@ -206,7 +206,8 @@ void Session::Run() {
 int32_t PcInput::GetInfo(micropixel_input_info_t& info) {
     info = {.size = sizeof(info),
             .max_touch_points = 1,
-            .capabilities = MICROPIXEL_INPUT_CAP_PRESSURE | MICROPIXEL_INPUT_CAP_KEY_EVENTS | MICROPIXEL_INPUT_CAP_TEXT,
+            .capabilities = MICROPIXEL_INPUT_CAP_PRESSURE | MICROPIXEL_INPUT_CAP_KEY_EVENTS |
+                            MICROPIXEL_INPUT_CAP_TEXT | MICROPIXEL_INPUT_CAP_NAVIGATE_BACK,
             .logical_width = width_,
             .logical_height = height_,
             .reserved0 = 0};

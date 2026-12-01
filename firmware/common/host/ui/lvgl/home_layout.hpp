@@ -22,7 +22,10 @@ inline constexpr Bounds kAgenda{369, 291, 327, 174};
 inline constexpr Bounds kMusic{24, 483, 327, 174};
 inline constexpr Bounds kApps{369, 483, 327, 174};
 inline constexpr Bounds kLauncherGrid{24, 158, 672, 440};
-inline constexpr Bounds kCatalog{24, 108, 672, 480};
+inline constexpr Bounds kLauncherTitle{24, 88, 300, 0};
+inline constexpr Bounds kLauncherAction{360, 73, 252, 70};
+inline constexpr Bounds kLauncherBack{612, 73, 84, 70};
+inline constexpr Bounds kLauncherCloseApp{444, 612, 252, 84};
 inline constexpr Bounds kRefresh{612, 0, 84, 75};
 inline constexpr Bounds kClockValue{54, 90, 430, 0};
 inline constexpr Bounds kClockDate{54, 228, 420, 0};
@@ -34,10 +37,6 @@ inline constexpr Bounds kCardIcon{255, 24, 34, 34};
 inline constexpr Bounds kTransport{135, 96, 168, 60};
 inline constexpr Bounds kPageIndicator{344, 691, 24, 8};
 inline constexpr Bounds kCatalogIndicator{377, 691, 8, 8};
-
-constexpr Bounds AppTile(uint32_t index) {
-    return {static_cast<int>(index % 2) * 348, static_cast<int>(index / 2) * 116, 324, 104};
-}
 
 constexpr Bounds LauncherTile(uint32_t index) {
     return {static_cast<int>(index % 4) * 174, static_cast<int>(index / 4) * 132, 150, 120};

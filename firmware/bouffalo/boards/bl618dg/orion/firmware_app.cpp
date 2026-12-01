@@ -64,6 +64,7 @@ using host::AppManager;
 using host::ManagerResult;
 
 constexpr uint32_t kControllerStackBytes = 12U * 1024U;
+constexpr uint32_t kSettingsApp = 0;
 constexpr uint32_t kClockApp = 1;
 constexpr uint32_t kWeatherApp = 2;
 constexpr uint32_t kMusicApp = 3;
@@ -146,6 +147,7 @@ constexpr HomeTile kHomeTiles[]{
     {"音频测试", HomeAppRole::kNone},  {"错误处理测试", HomeAppRole::kNone},
 };
 static_assert(std::size(kApps) == std::size(kHomeTiles));
+static_assert(kApps[kSettingsApp].wireless_settings);
 static_assert(kApps[kClockApp].clock);
 static_assert(kApps[kMusicApp].music);
 
@@ -389,6 +391,14 @@ class FirmwareApp final {
             .launch = [](void* context, uint32_t app) { static_cast<FirmwareApp*>(context)->OpenFromHome(app); },
             .home = [](void* context) { static_cast<FirmwareApp*>(context)->ShowHome(); },
             .back = [](void* context) { static_cast<FirmwareApp*>(context)->NavigateBack(); },
+            .settings = [](void* context) { static_cast<FirmwareApp*>(context)->OpenFromHome(kSettingsApp); },
+            .stop = [](void* context,
+                       uint32_t app) { ReportCommand(static_cast<FirmwareApp*>(context)->manager_.Stop(app)); },
+            .stop_alarm = [](void* context) { static_cast<FirmwareApp*>(context)->alarms_.StopRinging(); },
+            .cancel_touch =
+                [](void* context) {
+                    if (auto* runner = static_cast<FirmwareApp*>(context)->Foreground()) runner->CancelTouch();
+                },
             .touch =
                 [](void* context, int32_t x, int32_t y, bool pressed) {
                     if (auto* runner = static_cast<FirmwareApp*>(context)->Foreground()) runner->Touch(x, y, pressed);
@@ -473,6 +483,7 @@ class FirmwareApp final {
     }
 
     [[gnu::noinline]] void UpdateSessions(uint64_t now_ms) {
+        if (home_.TakeLaunchCancel()) ShowHome();
         ProcessLaunch();
         manager_.Process(now_ms);
 #if WASM_ENABLE_AOT
@@ -487,9 +498,10 @@ class FirmwareApp final {
         auto* foreground = Foreground();
         if (auto* surface = home_.GuestSurface(foreground != nullptr)) foreground->Panel().Render(surface);
         home_.ShowKeyboard(foreground && foreground->WantsText());
-        home_.Update(alarms_.ReadClock(now_ms));
         home_.UpdateWeather(weather_state_);
         home_.UpdateMusic(*media_widgets_);
+        home_.Update(alarms_.ReadClock(now_ms), manager_.Snapshot(), launch_.has_value(), mpx_wifi_online(),
+                     apps_[kSettingsApp].Available(), alarms_.Ringing());
         home_.Refresh();
     }
 
@@ -499,6 +511,7 @@ class FirmwareApp final {
     };
 
     void OpenFromHome(uint32_t app) {
+        if (app >= apps_.size() || !apps_[app].Available() || launch_ || manager_.Snapshot().pending >= 0) return;
         std::printf("Orion Home open %s\n", apps_[app].name);
         QueueLaunch(app, {});
     }
@@ -508,12 +521,19 @@ class FirmwareApp final {
         if (mutation_ && mutation_->app == app) return;
 #endif
         launch_ = Launch{app, options};
-        home_.LaunchStatus("正在打开应用");
+        if (apps_[app].activity) {
+            const char* title = app < std::size(kHomeTiles) ? kHomeTiles[app].title : apps_[app].name;
+#if WASM_ENABLE_AOT
+            if (records_ && (*records_)[app].title[0] != '\0') title = (*records_)[app].title.data();
+#endif
+            home_.BeginLaunch(app, title);
+        }
     }
 
     void ShowHome() {
         launch_.reset();
-        home_.LaunchStatus("");
+        home_.ClearLaunch();
+        if (auto* runner = Foreground()) runner->CancelTouch();
         ReportCommand(manager_.ShowHome());
     }
 
@@ -558,9 +578,8 @@ class FirmwareApp final {
         for (auto& runner : runners_) {
             runner.SetLaunchOptions(result == ManagerResult::kAccepted ? request.options : GuestLaunchOptions{});
         }
-        home_.LaunchStatus(result == ManagerResult::kAccepted     ? ""
-                           : result == ManagerResult::kNoCapacity ? "应用槽已满"
-                                                                  : "无法打开应用");
+        if (result != ManagerResult::kAccepted)
+            home_.FailLaunch(result == ManagerResult::kNoCapacity ? "应用槽已满" : "无法打开应用，请重试");
         ReportCommand(result);
     }
 

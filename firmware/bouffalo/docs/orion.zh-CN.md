@@ -39,8 +39,11 @@ python3 firmware/bouffalo/tools/prepare_orion_firmware.py \
 `mpx bundle list` 和 `MPX LOAD ... backend=aot` 确认应用已安装和启动。
 [应用管理与导入命令](app-store.zh-CN.md)
 首页中排左侧是「全屋灯光」，右侧是「中央空调控制器」。对应应用安装后即可从卡片启动，未安装时卡片显示「未安装」。
-点击首页时间仍可打开日历与提醒，应用也可从「全部应用」打开。
-应用和子页面的底部常驻「返回上一页」按钮。每次点击返回一层，在应用入口页点击会回到 Home。
+点击首页时间可打开日历与提醒。「全部应用」使用与 PC 相同的四列网格，显示已安装应用和会话状态。
+网格的「应用管理」进入本地安装管理，「关闭当前应用」释放最近使用的会话。
+顶部下拉或点击状态栏打开系统控制，可调节主音量，查看 Wi-Fi 状态并进入设备设置。
+启动浮层在首帧可用时收起，失败时可关掉提示后从原处重试。响铃时系统提醒优先接收输入。
+应用和子页面的底部常驻「返回上一页」按钮。子页面返回上一级，入口页由 Guest 处理退出。
 从底部中央上滑可直接回到 Home。
 Orion 只向前台 Session 发送触控并显示其画面。切换应用时，已有 Session 保留在各自的槽中。
 每个 Session 持有自己的事件队列、图形资源和网络请求句柄。槽位用尽时可以用 `mpx stop <app>` 释放一个槽。
@@ -85,7 +88,7 @@ mpx stop audio_pcm_stream
 | PC 功能 | Orion 接入 |
 | --- | --- |
 | 原生 Wasm、应用目录与生命周期 | 触控和串口操作已安装目录，复用 `AppManager` 管理四个 Session。鸟鸣图鉴和蓝牙音箱可从默认 AOT 固件的「全部应用」打开。媒体 Widget 和点对点播放控制复用 `AppHub`。 |
-| SDL 显示和触控、Home 与应用 UI | Orion 和 PC 共享 Home 的布局、配色和 Material 图标，480×480 LVGL 对接 ST7102 与 ST7123。前台 Guest 支持逻辑画布缩放、文字、裁剪、动态纹理和 JPEG/PNG 解码。天气和音乐 Widget 接收各自后台 Session 的最新快照。 |
+| SDL 显示和触控、Home 与应用 UI | Orion 和 PC 共享 Home 布局、配色、Material 图标、应用网格、控制面板、启动浮层和边缘手势判定。Orion 的 480×480 LVGL 对接 ST7102 与 ST7123。前台 Guest 支持逻辑画布缩放、文字、裁剪、动态纹理和 JPEG/PNG 解码。天气和音乐 Widget 接收各自后台 Session 的最新快照。 |
 | 文件和 SQLite、资源包、本地安装 | `mp_kv` 保存 Wi-Fi 等系统配置。`mp_apps` 保存已安装的 Bundle 和按 AppId 隔离的 Guest KV。详见[应用私有数据](app-store.zh-CN.md#应用私有数据)。 |
 | POSIX 网络、HTTPS/MQTT、市场及联网 Guest | 配置 Guest 管理 Wi-Fi STA。Network 1.3 提供活动和后台 Service 两条 HTTPS 通道，支持 GET、POST、响应头和接收超时。明文 HTTP、MQTT 和联网市场待接入。 |
 | 音效、PCM、压缩音频和 URL 媒体 | 音效与 PCM 输出和 LCD 可共用同一固件。网易云音乐的 HTTPS MP3 走 Host 混音器，支持暂停、进度跳转和后台播放。录音及其他 URL 音频格式待接入。 |
