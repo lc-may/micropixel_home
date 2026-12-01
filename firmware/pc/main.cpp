@@ -489,6 +489,7 @@ int main(int argc, char** argv) {
         if (!options.music && (options.autostart || options.exit_when_done) && !apps.empty()) home.requested = 0;
         int active_index = -1, requested_front = -1, exit_index = -1;
         bool foreground = false;
+        bool market_from_launcher = false;
         std::array<bool, 64> seen_running{};
         bool capture_requested = false;
         const auto started = std::chrono::steady_clock::now();
@@ -676,6 +677,7 @@ int main(int argc, char** argv) {
             }
             if (home.market_requested) {
                 home.market_requested = false;
+                market_from_launcher = home.LauncherVisible();
                 sessions.ShowHome();
                 requested_front = -1;
                 foreground = finger_down = false;
@@ -688,6 +690,8 @@ int main(int argc, char** argv) {
                 esp_lv_adapter_lock(-1);
                 market.Hide();
                 home.Show(options.width, options.height);
+                home.ShowLauncher(market_from_launcher);
+                market_from_launcher = false;
                 esp_lv_adapter_unlock();
             }
             if (!foreground) {

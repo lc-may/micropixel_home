@@ -31,9 +31,9 @@ COVER = cover.getvalue()
 
 
 def open_home_app(click, index):
-    """Open a catalog entry through the panel's Apps drawer."""
+    """Open a catalog entry through the system app grid."""
     click(540, 570)
-    click(120 + (index % 2) * 348, 180 + (index // 2) * 116)
+    click(99 + (index % 4) * 174, 168 + (index // 4) * 132)
 
 
 def open_home_market(click):

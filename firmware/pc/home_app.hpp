@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "host/controller/app_hub.hpp"
+#include "host/ui/lvgl/home_launcher.hpp"
 #include "lvgl.h"
 #include "media.hpp"
 #include "portable_app.hpp"
@@ -24,6 +25,8 @@ class HomeApp final {
     void Hide();
     void Update();
     void Back();
+    void ShowLauncher(bool show);
+    bool LauncherVisible() const;
     void SetRunning(const PortableApp* app);
     void SetMedia(MediaPlayer& media) { media_ = &media; }
     bool Visible() const { return root_ != nullptr; }
@@ -32,7 +35,6 @@ class HomeApp final {
     bool market_requested{}, music_requested{}, resume_requested{}, close_requested{};
 
    private:
-    static void Launch(lv_event_t*);
     static void Action(lv_event_t*);
     static void WidgetEvent(lv_event_t*);
     void UpdateWidgets();
@@ -43,7 +45,8 @@ class HomeApp final {
     AppSessions* sessions_{};
     const PortableApp* running_{};
     HomeFonts fonts_{};
-    lv_obj_t *root_{}, *catalog_{}, *running_title_{}, *status_{}, *resume_{}, *pause_{}, *close_{};
+    host::HomeLauncher launcher_;
+    lv_obj_t *root_{}, *running_title_{}, *status_{}, *resume_{}, *pause_{}, *close_{};
     int32_t scroll_y_{};
     int64_t updated_at_{};
     int width_{}, height_{};

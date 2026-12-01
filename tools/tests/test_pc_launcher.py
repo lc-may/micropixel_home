@@ -37,7 +37,7 @@ def main():
     other = ROOT / "build/pc-apps/timer_counter/timer_counter.pc.json"
     ordered = sorted([str(music), str(other)])
     other_x = 190 if ordered.index(str(other)) == 0 else 530
-    music_x = 190 if ordered.index(str(music)) == 0 else 530
+    music_index = ordered.index(str(music))
     results = ROOT / "build/pc-launcher-tests"
     results.mkdir(exist_ok=True)
     try:
@@ -110,10 +110,11 @@ def main():
                 open_home_market(click)
                 wait_for("Market catalog: 7 entries")
                 assert "APP_SHELL stopped:" not in log_path.read_text(), "market closed background Guest"
-                wait("HOME visible: running=micropixel.netease-music", escape)
+                wait("HOME catalog opened", escape)
+                wait("HOME catalog closed", escape)
                 wait("APP_SHELL foreground: micropixel.netease-music reused=1", lambda: click(100, 566))
                 wait("APP_SHELL background:", home)
-                wait("APP_SHELL foreground: micropixel.netease-music reused=1", lambda: open_home_app(click, 0 if music_x < 300 else 1))
+                wait("APP_SHELL foreground: micropixel.netease-music reused=1", lambda: open_home_app(click, music_index))
                 assert log_path.read_text().count("NETEASE_GUEST started:") == 1, "music Guest was recreated"
                 assert log_path.read_text().count("NETEASE_LOGIN authenticated") == 1, "login was lost"
                 wait("APP_SHELL background:", home)

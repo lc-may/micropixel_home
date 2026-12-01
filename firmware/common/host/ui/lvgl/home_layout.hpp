@@ -38,4 +38,8 @@ constexpr Bounds AppTile(uint32_t index) {
     return {static_cast<int>(index % 2) * 348, static_cast<int>(index / 2) * 116, 324, 104};
 }
 
+constexpr Bounds LauncherTile(uint32_t index) {
+    return {static_cast<int>(index % 4) * 174, static_cast<int>(index / 4) * 132, 150, 120};
+}
+
 }  // namespace micropixel::host::home_layout

@@ -104,20 +104,24 @@ HomeApp::HomeApp(std::vector<std::unique_ptr<PortableApp>>& apps, MediaPlayer& m
                  AppSessions* sessions, HomeFonts fonts)
     : apps_(apps), media_(&media), audio_(audio), sessions_(sessions), fonts_(fonts) {}
 HomeApp::~HomeApp() { Hide(); }
-void HomeApp::Back() {
-    if (catalog_overlay_ && !lv_obj_is_hidden(catalog_overlay_)) {
-        lv_obj_set_hidden(catalog_overlay_, true);
-        std::fputs("HOME catalog closed\n", stderr);
+bool HomeApp::LauncherVisible() const { return catalog_overlay_ && !lv_obj_is_hidden(catalog_overlay_); }
+
+void HomeApp::ShowLauncher(bool show) {
+    if (!catalog_overlay_ || LauncherVisible() == show) return;
+    if (!show) scroll_y_ = launcher_.ScrollY();
+    lv_obj_set_hidden(catalog_overlay_, !show);
+    if (show) {
+        lv_obj_move_foreground(catalog_overlay_);
+        launcher_.ScrollTo(scroll_y_);
     }
+    std::fprintf(stderr, "HOME catalog %s\n", show ? "opened" : "closed");
 }
+
+void HomeApp::Back() { ShowLauncher(false); }
 void HomeApp::WidgetEvent(lv_event_t* event) {
     auto& self = *static_cast<HomeApp*>(lv_event_get_user_data(event));
     auto index = uint32_t(reinterpret_cast<uintptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(event))));
     if (index < 8 && self.widget_valid_[index]) self.requested = self.widgets_[index].app;
-}
-void HomeApp::Launch(lv_event_t* event) {
-    auto& self = *static_cast<HomeApp*>(lv_event_get_user_data(event));
-    self.requested = int(reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(event))));
 }
 void HomeApp::SendWidget(const host::WidgetSnapshot& widget, uint16_t type, uint32_t value) {
     if (!sessions_ || widget_ticket_) return;
@@ -150,13 +154,9 @@ void HomeApp::Action(lv_event_t* event) {
         case kMarket:
             self.market_requested = true;
             break;
-        case kApps: {
-            bool show = lv_obj_is_hidden(self.catalog_overlay_);
-            lv_obj_set_hidden(self.catalog_overlay_, !show);
-            if (show) lv_obj_move_foreground(self.catalog_overlay_);
-            std::fprintf(stderr, "HOME catalog %s\n", show ? "opened" : "closed");
+        case kApps:
+            self.ShowLauncher(!self.LauncherVisible());
             break;
-        }
         case kCalendar:
             self.OpenClock(1);
             break;
@@ -405,19 +405,16 @@ void HomeApp::Show(int width, int height) {
     Button(catalog_overlay_, 360, 0, 252, 84, "应用市场", kMarket, Action, this);
     auto* catalog_back = Button(catalog_overlay_, 612, 0, 84, 84, "", kApps, Action, this);
     Icon(catalog_back, 25, 25, 34, unsigned(art::Symbol::Close));
-    catalog_ = lv_obj_create(catalog_overlay_);
-    Place(catalog_, layout::kCatalog);
-    Panel(catalog_, kBg, 0);
-    lv_obj_set_scrollable(catalog_, true);
-    lv_obj_set_scroll_dir(catalog_, LV_DIR_VER);
+    launcher_.Create(
+        catalog_overlay_, layout::kExtent, fonts_.body,
+        [](void* context, uint32_t app) { static_cast<HomeApp*>(context)->requested = int(app); },
+        [](void* context, lv_obj_t* parent, int x, int y, int size, unsigned symbol) {
+            static_cast<HomeApp*>(context)->Icon(parent, x, y, size, symbol);
+        },
+        this);
     for (uint32_t i = 0; i < apps_.size(); ++i) {
-        if (!apps_[i]->available) continue;
-        auto* b = Button(catalog_, layout::AppTile(i), "", i, Launch, this);
-        lv_obj_set_style_radius(b, 24, 0);
-        Symbol(b, 16, 24, 52, "", kRaised, kAmber);
-        Icon(b, 25, 33, 34, unsigned(host::HomeAppIcon(apps_[i]->app_id)));
-        Label(b, 84, 22, 224, apps_[i]->title.c_str(), kText);
-        Label(b, 84, 56, 224, running_ == apps_[i].get() ? "返回应用" : "点击打开", kMuted);
+        if (apps_[i]->available)
+            launcher_.Add(i, apps_[i]->title.c_str(), unsigned(host::HomeAppIcon(apps_[i]->app_id)));
     }
     Label(catalog_overlay_, 24, 642, 88, "音量", kMuted);
     auto* volume = lv_slider_create(catalog_overlay_);
@@ -431,8 +428,6 @@ void HomeApp::Show(int width, int height) {
     lv_obj_set_user_data(volume, reinterpret_cast<void*>(kVolume));
     lv_obj_add_event_cb(volume, Action, LV_EVENT_VALUE_CHANGED, this);
     close_ = Button(catalog_overlay_, 444, 612, 252, 84, "关闭当前应用", kClose, Action, this);
-    lv_obj_update_layout(catalog_);
-    lv_obj_scroll_to_y(catalog_, scroll_y_, LV_ANIM_OFF);
     lv_obj_set_hidden(catalog_overlay_, true);
     clock_second_ = UINT64_MAX;
     updated_at_ = 0;
@@ -504,8 +499,9 @@ void HomeApp::Update() {
     }
     lv_label_set_text(status_, !active ? "选择音乐" : playing ? "正在播放" : "已暂停");
     char count[24]{};
-    std::snprintf(count, sizeof(count), "%zu", apps_.size());
+    std::snprintf(count, sizeof(count), "%zu", static_cast<size_t>(launcher_.Count()));
     lv_label_set_text(apps_count_, count);
+    if (sessions_) launcher_.Update(sessions_->Snapshot());
     unsigned play_icon =
         unsigned(playing ? micropixel::ui::material_art::Symbol::Pause : micropixel::ui::material_art::Symbol::Play);
     lv_obj_set_pos(pause_icon_, -int(play_icon % micropixel::ui::material_art::Columns) * 28,
@@ -515,9 +511,10 @@ void HomeApp::Update() {
     lv_obj_set_state(close_, LV_STATE_DISABLED, !running_ && media_widget_ >= 8);
 }
 void HomeApp::Hide() {
-    if (catalog_) scroll_y_ = lv_obj_get_scroll_y(catalog_);
+    if (LauncherVisible()) scroll_y_ = launcher_.ScrollY();
     if (root_) lv_obj_delete(root_);
-    root_ = catalog_ = catalog_overlay_ = nullptr;
+    root_ = catalog_overlay_ = nullptr;
+    launcher_.Forget();
     updated_at_ = 0;
 }
 }  // namespace micropixel::pc
