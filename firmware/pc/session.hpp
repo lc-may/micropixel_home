@@ -18,6 +18,7 @@ class Session final : public runtime::GuestLogSink {
     void Start();
     void Stop();
     void RequestStop();
+    void NavigateBack();
     void RequestSuspend();
     void RequestResume(bool ensure_activity = true);
     void RequestWork() {

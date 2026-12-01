@@ -25,6 +25,16 @@ void Session::RequestStop() {
     stop_requested_.store(true);
     control_wake_.notify_all();
 }
+void Session::NavigateBack() {
+    std::lock_guard lock(mutex_);
+    if (!context_ || !visible_.load()) return;
+    micropixel_event_t event{};
+    event.size = sizeof(event);
+    event.event_id = MICROPIXEL_INPUT_EVENT_NAVIGATE_BACK;
+    event.service_id = MICROPIXEL_SERVICE_INPUT;
+    event.timestamp_us = context_->AppTimeNow();
+    (void)context_->PushAdvisory(event);
+}
 void Session::RequestSuspend() {
     want_suspended_.store(true);
     control_wake_.notify_all();

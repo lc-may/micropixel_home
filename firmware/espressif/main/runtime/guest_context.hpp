@@ -64,6 +64,7 @@ class GuestContext final {
     Components& components() { return components_; }
     device::ApplicationServices* ApplicationControl() { return devices_.applications(); }
     [[nodiscard]] bool PushRequired(const micropixel_event_t& event) { return events_.PushRequired(event); }
+    [[nodiscard]] bool PushAdvisory(const micropixel_event_t& event) { return events_.PushAdvisory(event); }
     [[nodiscard]] bool PushTouch(const device::TouchSample& sample) { return touch_events_.Push(sample); }
     [[nodiscard]] bool PushKey(const device::KeySample& sample) { return key_events_.Push(sample); }
     void WriteLog(uint32_t level, const uint8_t* bytes, uint32_t length);

@@ -99,7 +99,12 @@ def main():
                 wait("SYSTEM controls closed", escape)
                 HomeHandler.audio = longer_audio
                 HomeHandler.resolve_id = 1002
-                wait("APP_SHELL background: micropixel.netease-music", escape)
+                def swipe_home():
+                    event(6, 0, 360, 706)
+                    event(4, 1, 360, 706)
+                    event(6, 0, 360, 605)
+                    event(5, 1, 360, 605)
+                wait("APP_SHELL background: micropixel.netease-music", swipe_home)
                 before = log_path.read_text().count("APP_SHELL foreground:")
                 escape()  # Esc on Home must keep the app in the background.
                 assert log_path.read_text().count("APP_SHELL foreground:") == before

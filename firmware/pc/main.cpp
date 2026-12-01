@@ -27,6 +27,7 @@
 #include "esp_timer.h"
 #include "home_app.hpp"
 #include "host/ui/lvgl/home_gesture.hpp"
+#include "host/ui/lvgl/home_launch_feedback.hpp"
 #include "host/ui/lvgl/home_overlay.hpp"
 #include "market.hpp"
 #include "media.hpp"
@@ -139,7 +140,7 @@ bool Parse(int argc, char** argv, Options& options) {
                 "       [--http URL --output file | --mqtt URL --topic TOPIC --message TEXT]\n"
                 "       [app.pc.json | app.wasm | apps-directory ...]\n"
                 "Mouse: touch; arrows/WASD: direction; Enter: confirm; Esc/Home/F1: Home (keep app running); "
-                "Home Close button: stop app");
+                "Alt+Left: Back; F2: system controls; Home Close button: stop app");
             return false;
         } else if (arg == "--headless")
             options.headless = true;
@@ -493,6 +494,9 @@ int main(int argc, char** argv) {
             },
             &audio);
         micropixel::host::HomeGesture gesture;
+        micropixel::host::HomeLaunchFeedback launch_feedback;
+        launch_feedback.Create(lv_layer_top(), options.width, options.height,
+                               screen_font.guest_font_adapters[2].source);
         if (options.market)
             market.Show(options.market_app);
         else
@@ -516,8 +520,10 @@ int main(int argc, char** argv) {
             esp_lv_adapter_lock(-1);
             market.Hide();
             controls.Show(false);
+            launch_feedback.Clear();
             home.Show(options.width, options.height);
             lv_indev_reset(mouse, nullptr);
+            if (gesture.Reserved()) lv_indev_wait_release(mouse);
             lv_indev_reset(keyboard, nullptr);
             esp_lv_adapter_unlock();
         };
@@ -550,7 +556,7 @@ int main(int argc, char** argv) {
                     esp_lv_adapter_unlock();
                 }
             }
-            if (requested_front >= 0 && !sessions.Find(requested_front) && !sessions.Pending(requested_front))
+            if (requested_front >= 0 && snapshot.foreground != requested_front && !sessions.Pending(requested_front))
                 requested_front = -1;
             if (requested_front >= 0 && snapshot.foreground == requested_front) {
                 active_index = requested_front;
@@ -576,9 +582,14 @@ int main(int argc, char** argv) {
             home.Update();
             market.Update();
             controls.Update(home.Visible(), sessions.Clock(), "PC");
+            launch_feedback.Update(snapshot, requested_front >= 0);
+            if (launch_feedback.Visible()) {
+                controls.Show(false);
+                launch_feedback.Raise();
+            }
             alarm_overlay.Update(options.width, options.height);
             if (alarm_overlay.Visible()) controls.Show(false);
-            lv_indev_enable(keyboard, !controls.Visible());
+            lv_indev_enable(keyboard, alarm_overlay.Visible() || (!controls.Visible() && !launch_feedback.Visible()));
             lv_timer_handler();
             esp_lv_adapter_unlock();
             static std::array<SDL_Event, 256> pending;
@@ -592,7 +603,7 @@ int main(int argc, char** argv) {
                 overflow = events.overflow;
                 events.overflow = false;
             }
-            const bool wants_text = session && foreground && input.TextEnabled();
+            const bool wants_text = session && foreground && !controls.Visible() && input.TextEnabled();
             if (wants_text != text_active) {
                 text_active = wants_text;
                 if (text_active)
@@ -602,7 +613,7 @@ int main(int argc, char** argv) {
             }
             bool stop = false;
             bool back = false;
-            bool go_home = false;
+            bool go_home = launch_feedback.TakeCancel();
             bool toggle_controls = false;
             for (size_t i = 0; i < count; ++i) {
                 const auto& event = pending[i];
@@ -617,6 +628,15 @@ int main(int argc, char** argv) {
                         sessions.StopAlarm();
                     continue;
                 }
+                if (launch_feedback.Visible()) {
+                    if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_ESCAPE) {
+                        go_home = launch_feedback.Pending();
+                        esp_lv_adapter_lock(-1);
+                        launch_feedback.Clear();
+                        esp_lv_adapter_unlock();
+                    }
+                    continue;
+                }
                 if (event.type == SDL_KEYDOWN && !event.key.repeat &&
                     (event.key.keysym.sym == SDLK_F2 || (controls.Visible() && event.key.keysym.sym == SDLK_ESCAPE))) {
                     toggle_controls = true;
@@ -628,12 +648,12 @@ int main(int argc, char** argv) {
                 }
                 if (controls.Visible() || toggle_controls) continue;
                 if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
-                    gesture.Begin(event.button.x, event.button.y, options.width, options.height, false))
+                    gesture.Begin(event.button.x, event.button.y, options.width, options.height, foreground))
                     continue;
                 if (event.type == SDL_MOUSEMOTION && gesture.Reserved()) {
-                    if (gesture.Move(event.motion.x, event.motion.y) ==
-                        micropixel::host::HomeGesture::Action::kControls)
-                        toggle_controls = true;
+                    const auto action = gesture.Move(event.motion.x, event.motion.y);
+                    if (action == micropixel::host::HomeGesture::Action::kControls) toggle_controls = true;
+                    if (action == micropixel::host::HomeGesture::Action::kHome) go_home = true;
                     continue;
                 }
                 if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
@@ -656,6 +676,10 @@ int main(int argc, char** argv) {
                 if (event.type == SDL_TEXTINPUT) {
                     input.InjectText(event.text.text);
                 } else if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
+                    if (event.key.keysym.sym == SDLK_LEFT && (event.key.keysym.mod & KMOD_ALT)) {
+                        if (event.type == SDL_KEYDOWN && !event.key.repeat) session->NavigateBack();
+                        continue;
+                    }
                     if (text_active && event.key.keysym.sym != SDLK_RETURN && event.key.keysym.sym != SDLK_BACKSPACE)
                         continue;
                     if (auto code = Key(event.key.keysym.sym))
@@ -665,7 +689,8 @@ int main(int argc, char** argv) {
                                                                        : device::KeyPhase::kDown,
                                                static_cast<uint32_t>(event.key.repeat)});
                 } else if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEBUTTONUP) {
-                    if (event.button.button != SDL_BUTTON_LEFT) continue;
+                    if (event.button.button != SDL_BUTTON_LEFT || (event.type == SDL_MOUSEBUTTONUP && !finger_down))
+                        continue;
                     finger_down = event.type == SDL_MOUSEBUTTONDOWN;
                     (void)input.InjectTouch({now, 1, event.button.x, event.button.y,
                                              static_cast<uint16_t>(finger_down ? 1000 : 0),
@@ -680,6 +705,11 @@ int main(int argc, char** argv) {
                     {static_cast<uint64_t>(esp_timer_get_time()), 1, 0, 0, 0, device::TouchPhase::kCancel});
             }
             if (toggle_controls) {
+                if (session && foreground && finger_down) {
+                    finger_down = false;
+                    (void)input.InjectTouch(
+                        {static_cast<uint64_t>(esp_timer_get_time()), 1, 0, 0, 0, device::TouchPhase::kCancel});
+                }
                 esp_lv_adapter_lock(-1);
                 controls.Show(!controls.Visible());
                 std::fprintf(stderr, "SYSTEM controls %s\n", controls.Visible() ? "opened" : "closed");
@@ -754,6 +784,7 @@ int main(int argc, char** argv) {
                                 seen_running[index] = true;
                                 esp_lv_adapter_lock(-1);
                                 market.Hide();
+                                launch_feedback.Start(index, apps[index]->title.c_str());
                                 esp_lv_adapter_unlock();
                             }
                         } else {
@@ -777,7 +808,7 @@ int main(int argc, char** argv) {
             if (home.requested >= 0) {
                 const int index = home.requested;
                 home.requested = -1;
-                if (static_cast<size_t>(index) >= apps.size()) continue;
+                if (requested_front >= 0 || static_cast<size_t>(index) >= apps.size()) continue;
                 if (session && index == active_index) {
                     resume_session();
                     continue;
@@ -801,7 +832,14 @@ int main(int argc, char** argv) {
                     launch.bytes_length += argument.size() + 1;
                 }
                 if (events.quit) break;
-                if (!sessions.Activate(index)) {
+                const bool accepted = sessions.Activate(index);
+                if (!options.exit_when_done) {
+                    esp_lv_adapter_lock(-1);
+                    launch_feedback.Start(index, apps[index]->title.c_str());
+                    if (!accepted) launch_feedback.Fail("无法打开应用，请确认槽位后重试");
+                    esp_lv_adapter_unlock();
+                }
+                if (!accepted) {
                     std::fputs("APP_MANAGER rejected: no capacity or busy\n", stderr);
                     continue;
                 }
