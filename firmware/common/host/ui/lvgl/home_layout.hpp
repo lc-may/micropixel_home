@@ -21,6 +21,7 @@ inline constexpr Bounds kAlarm{24, 291, 327, 174};
 inline constexpr Bounds kAgenda{369, 291, 327, 174};
 inline constexpr Bounds kMusic{24, 483, 327, 174};
 inline constexpr Bounds kApps{369, 483, 327, 174};
+inline constexpr Bounds kLauncherGrid{24, 158, 672, 440};
 inline constexpr Bounds kCatalog{24, 108, 672, 480};
 inline constexpr Bounds kRefresh{612, 0, 84, 75};
 inline constexpr Bounds kClockValue{54, 90, 430, 0};

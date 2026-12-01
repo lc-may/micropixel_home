@@ -87,6 +87,16 @@ def main():
                 wait("NETEASE_HOME recommendations: 30", lambda: click(128, 101))
                 HomeHandler.resolve_id = 1001
                 wait("Audio playing:", lambda: click(240, 261))
+
+                def pull_down():
+                    event(6, 0, 460, 12)
+                    event(4, 1, 460, 12)
+                    event(6, 0, 460, 115)
+                    event(5, 1, 460, 115)
+
+                wait("SYSTEM controls opened", pull_down)
+                wait("SYSTEM volume=", lambda: click(340, 231))
+                wait("SYSTEM controls closed", escape)
                 HomeHandler.audio = longer_audio
                 HomeHandler.resolve_id = 1002
                 wait("APP_SHELL background: micropixel.netease-music", escape)

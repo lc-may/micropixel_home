@@ -26,6 +26,8 @@
 #include "esp_lv_adapter.h"
 #include "esp_timer.h"
 #include "home_app.hpp"
+#include "host/ui/lvgl/home_gesture.hpp"
+#include "host/ui/lvgl/home_overlay.hpp"
 #include "market.hpp"
 #include "media.hpp"
 #include "network.hpp"
@@ -474,13 +476,23 @@ int main(int argc, char** argv) {
                 }
             }
         }
-        pc::HomeApp home(apps, media, audio, &sessions,
+        pc::HomeApp home(apps, media, &sessions,
                          {.clock = screen_font.display_time,
                           .temperature = screen_font.display_temperature,
                           .body = screen_font.guest_font_adapters[1].source,
                           .value = screen_font.guest_font_adapters[3].source});
         pc::AlarmOverlay alarm_overlay(sessions, screen_font.display_alarm, screen_font.guest_font_adapters[2].source);
         pc::Market market;
+        micropixel::host::HomeOverlay controls;
+        controls.Create(
+            lv_layer_top(), options.width, options.height, screen_font.guest_font_adapters[2].source,
+            audio.MasterVolume(),
+            [](void* context, uint8_t percent) {
+                static_cast<pc::SdlAudio*>(context)->SetMasterVolume(percent);
+                std::fprintf(stderr, "SYSTEM volume=%u\n", unsigned(percent));
+            },
+            &audio);
+        micropixel::host::HomeGesture gesture;
         if (options.market)
             market.Show(options.market_app);
         else
@@ -503,6 +515,7 @@ int main(int argc, char** argv) {
             foreground = finger_down = false;
             esp_lv_adapter_lock(-1);
             market.Hide();
+            controls.Show(false);
             home.Show(options.width, options.height);
             lv_indev_reset(mouse, nullptr);
             lv_indev_reset(keyboard, nullptr);
@@ -562,7 +575,10 @@ int main(int argc, char** argv) {
             home.SetRunning(session ? apps[active_index].get() : nullptr);
             home.Update();
             market.Update();
+            controls.Update(home.Visible(), sessions.Clock(), "PC");
             alarm_overlay.Update(options.width, options.height);
+            if (alarm_overlay.Visible()) controls.Show(false);
+            lv_indev_enable(keyboard, !controls.Visible());
             lv_timer_handler();
             esp_lv_adapter_unlock();
             static std::array<SDL_Event, 256> pending;
@@ -587,6 +603,7 @@ int main(int argc, char** argv) {
             bool stop = false;
             bool back = false;
             bool go_home = false;
+            bool toggle_controls = false;
             for (size_t i = 0; i < count; ++i) {
                 const auto& event = pending[i];
                 if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.sym == SDLK_F12 &&
@@ -598,6 +615,25 @@ int main(int argc, char** argv) {
                     if (event.type == SDL_KEYDOWN && !event.key.repeat &&
                         (event.key.keysym.sym == SDLK_ESCAPE || event.key.keysym.sym == SDLK_RETURN))
                         sessions.StopAlarm();
+                    continue;
+                }
+                if (event.type == SDL_KEYDOWN && !event.key.repeat &&
+                    (event.key.keysym.sym == SDLK_F2 || (controls.Visible() && event.key.keysym.sym == SDLK_ESCAPE))) {
+                    toggle_controls = true;
+                    continue;
+                }
+                if (event.type == SDL_MOUSEBUTTONUP && event.button.button == SDL_BUTTON_LEFT && gesture.Reserved()) {
+                    gesture.End();
+                    continue;
+                }
+                if (controls.Visible() || toggle_controls) continue;
+                if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT &&
+                    gesture.Begin(event.button.x, event.button.y, options.width, options.height, false))
+                    continue;
+                if (event.type == SDL_MOUSEMOTION && gesture.Reserved()) {
+                    if (gesture.Move(event.motion.x, event.motion.y) ==
+                        micropixel::host::HomeGesture::Action::kControls)
+                        toggle_controls = true;
                     continue;
                 }
                 if (event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
@@ -637,10 +673,19 @@ int main(int argc, char** argv) {
                 } else if (event.type == SDL_MOUSEMOTION && finger_down)
                     (void)input.InjectTouch({now, 1, event.motion.x, event.motion.y, 1000, device::TouchPhase::kMove});
             }
+            if (overflow) gesture.End();
             if (overflow && session && foreground) {
                 finger_down = false;
                 (void)input.InjectTouch(
                     {static_cast<uint64_t>(esp_timer_get_time()), 1, 0, 0, 0, device::TouchPhase::kCancel});
+            }
+            if (toggle_controls) {
+                esp_lv_adapter_lock(-1);
+                controls.Show(!controls.Visible());
+                std::fprintf(stderr, "SYSTEM controls %s\n", controls.Visible() ? "opened" : "closed");
+                if (gesture.Reserved()) lv_indev_wait_release(mouse);
+                lv_indev_enable(keyboard, !controls.Visible());
+                esp_lv_adapter_unlock();
             }
             if (back && market.Visible()) {
                 esp_lv_adapter_lock(-1);

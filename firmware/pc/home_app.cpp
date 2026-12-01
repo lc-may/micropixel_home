@@ -22,20 +22,7 @@ using layout::kMuted;
 using layout::kRaised;
 using layout::kSurface;
 using layout::kText;
-enum ActionId {
-    kMusic,
-    kMarket,
-    kResume,
-    kPause,
-    kClose,
-    kVolume,
-    kNext,
-    kApps,
-    kCalendar,
-    kClock,
-    kWeather,
-    kRefresh
-};
+enum ActionId { kMusic, kMarket, kResume, kPause, kClose, kNext, kApps, kCalendar, kClock, kWeather, kRefresh };
 void Panel(lv_obj_t* object, uint32_t color, int radius = 20) {
     lv_obj_set_style_bg_color(object, lv_color_hex(color), 0);
     lv_obj_set_style_bg_opa(object, LV_OPA_COVER, 0);
@@ -81,28 +68,14 @@ void Place(lv_obj_t* object, layout::Bounds bounds) {
     lv_obj_set_pos(object, bounds.x, bounds.y);
     lv_obj_set_size(object, bounds.width, bounds.height);
 }
-lv_obj_t* Symbol(lv_obj_t* parent, int x, int y, int size, const char* symbol, uint32_t background,
-                 uint32_t foreground) {
-    auto* obj = lv_obj_create(parent);
-    lv_obj_set_pos(obj, x, y);
-    lv_obj_set_size(obj, size, size);
-    Panel(obj, background, LV_RADIUS_CIRCLE);
-    lv_obj_set_clickable(obj, false);
-    auto* label = lv_label_create(obj);
-    lv_label_set_text(label, symbol);
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_24, 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(foreground), 0);
-    lv_obj_center(label);
-    return obj;
-}
 void Local(uint64_t utc, int32_t offset, std::tm& out) {
     auto t = static_cast<time_t>(static_cast<int64_t>(utc) + int64_t(offset) * 60);
     gmtime_r(&t, &out);
 }
 }  // namespace
-HomeApp::HomeApp(std::vector<std::unique_ptr<PortableApp>>& apps, MediaPlayer& media, SdlAudio& audio,
-                 AppSessions* sessions, HomeFonts fonts)
-    : apps_(apps), media_(&media), audio_(audio), sessions_(sessions), fonts_(fonts) {}
+HomeApp::HomeApp(std::vector<std::unique_ptr<PortableApp>>& apps, MediaPlayer& media, AppSessions* sessions,
+                 HomeFonts fonts)
+    : apps_(apps), media_(&media), sessions_(sessions), fonts_(fonts) {}
 HomeApp::~HomeApp() { Hide(); }
 bool HomeApp::LauncherVisible() const { return catalog_overlay_ && !lv_obj_is_hidden(catalog_overlay_); }
 
@@ -201,9 +174,6 @@ void HomeApp::Action(lv_event_t* event) {
             else if (self.media_widget_ < 8)
                 self.stop_requested = self.widgets_[self.media_widget_].app;
             break;
-        case kVolume:
-            self.audio_.SetMasterVolume(lv_slider_get_value(lv_event_get_target_obj(event)));
-            break;
     }
 }
 void HomeApp::UpdateWidgets() {
@@ -297,8 +267,6 @@ void HomeApp::Show(int width, int height) {
     lv_obj_set_style_transform_pivot_x(root_, 0, 0);
     lv_obj_set_style_transform_pivot_y(root_, 0, 0);
     lv_obj_set_pos(root_, (width - 720 * scale / 256) / 2, (height - 720 * scale / 256) / 2);
-    Symbol(root_, 24, 27, 9, "", kAmber, kAmber);
-    Label(root_, 48, 21, 380, "家中 · MicroPixel", kMuted);
     auto* hero = lv_obj_create(root_);
     Place(hero, layout::kHero);
     Panel(hero, layout::kHeroStart, 30);
@@ -391,7 +359,7 @@ void HomeApp::Show(int width, int height) {
     Icon(apps, 255, 24, 34, unsigned(micropixel::ui::material_art::Symbol::Apps));
     apps_count_ = Label(apps, 24, 68, 279, " ", kText);
     lv_obj_set_style_text_font(apps_count_, &lv_font_montserrat_48, 0);
-    Label(apps, 24, 137, 279, "全部应用与系统音量", kMuted);
+    Label(apps, 24, 137, 279, "全部应用", kMuted);
     auto* page = lv_obj_create(root_);
     Place(page, layout::kPageIndicator);
     Panel(page, kAmber, 5);
@@ -401,10 +369,10 @@ void HomeApp::Show(int width, int height) {
     catalog_overlay_ = lv_obj_create(root_);
     lv_obj_set_size(catalog_overlay_, 720, 720);
     Panel(catalog_overlay_, kBg, 0);
-    Label(catalog_overlay_, 24, 25, 300, "全部应用", kText);
-    Button(catalog_overlay_, 360, 0, 252, 84, "应用市场", kMarket, Action, this);
-    auto* catalog_back = Button(catalog_overlay_, 612, 0, 84, 84, "", kApps, Action, this);
-    Icon(catalog_back, 25, 25, 34, unsigned(art::Symbol::Close));
+    Label(catalog_overlay_, 24, 88, 300, "全部应用", kText);
+    Button(catalog_overlay_, 360, 73, 252, 70, "应用市场", kMarket, Action, this);
+    auto* catalog_back = Button(catalog_overlay_, 612, 73, 84, 70, "", kApps, Action, this);
+    Icon(catalog_back, 25, 18, 34, unsigned(art::Symbol::Close));
     launcher_.Create(
         catalog_overlay_, layout::kExtent, fonts_.body,
         [](void* context, uint32_t app) { static_cast<HomeApp*>(context)->requested = int(app); },
@@ -416,17 +384,6 @@ void HomeApp::Show(int width, int height) {
         if (apps_[i]->available)
             launcher_.Add(i, apps_[i]->title.c_str(), unsigned(host::HomeAppIcon(apps_[i]->app_id)));
     }
-    Label(catalog_overlay_, 24, 642, 88, "音量", kMuted);
-    auto* volume = lv_slider_create(catalog_overlay_);
-    lv_obj_set_pos(volume, 120, 642);
-    lv_obj_set_size(volume, 264, 12);
-    lv_obj_set_ext_click_area(volume, 36);
-    lv_slider_set_range(volume, 0, 100);
-    lv_slider_set_value(volume, audio_.MasterVolume(), LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(volume, lv_color_hex(kAmber), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(volume, lv_color_hex(kText), LV_PART_KNOB);
-    lv_obj_set_user_data(volume, reinterpret_cast<void*>(kVolume));
-    lv_obj_add_event_cb(volume, Action, LV_EVENT_VALUE_CHANGED, this);
     close_ = Button(catalog_overlay_, 444, 612, 252, 84, "关闭当前应用", kClose, Action, this);
     lv_obj_set_hidden(catalog_overlay_, true);
     clock_second_ = UINT64_MAX;

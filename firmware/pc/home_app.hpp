@@ -18,8 +18,8 @@ struct HomeFonts {
 // Host system application. All methods run on the UI thread under the LVGL lock.
 class HomeApp final {
    public:
-    HomeApp(std::vector<std::unique_ptr<PortableApp>>& apps, MediaPlayer& media, SdlAudio& audio,
-            AppSessions* sessions = nullptr, HomeFonts fonts = {});
+    HomeApp(std::vector<std::unique_ptr<PortableApp>>& apps, MediaPlayer& media, AppSessions* sessions = nullptr,
+            HomeFonts fonts = {});
     ~HomeApp();
     void Show(int width, int height);
     void Hide();
@@ -41,7 +41,6 @@ class HomeApp final {
     void SendWidget(const host::WidgetSnapshot&, uint16_t type, uint32_t value);
     std::vector<std::unique_ptr<PortableApp>>& apps_;
     MediaPlayer* media_;
-    SdlAudio& audio_;
     AppSessions* sessions_{};
     const PortableApp* running_{};
     HomeFonts fonts_{};
