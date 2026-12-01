@@ -10,6 +10,7 @@
 
 #include "app_sessions.hpp"
 #include "esp_timer.h"
+#include "host/ui/lvgl/home_app_icons.hpp"
 #include "host/ui/lvgl/home_layout.hpp"
 #include "sdk/ui/material_icons_data.hpp"
 namespace micropixel::pc {
@@ -414,12 +415,7 @@ void HomeApp::Show(int width, int height) {
         auto* b = Button(catalog_, layout::AppTile(i), "", i, Launch, this);
         lv_obj_set_style_radius(b, 24, 0);
         Symbol(b, 16, 24, 52, "", kRaised, kAmber);
-        auto symbol = apps_[i]->app_id == "micropixel.netease-music" ? art::Symbol::Music
-                      : apps_[i]->app_id == "micropixel.weather"     ? art::Symbol::PartlyCloudy
-                      : apps_[i]->app_id == "micropixel.clock-alarm" ? art::Symbol::Calendar
-                      : apps_[i]->app_id == "micropixel.news"        ? art::Symbol::News
-                                                                     : art::Symbol::Apps;
-        Icon(b, 25, 33, 34, unsigned(symbol));
+        Icon(b, 25, 33, 34, unsigned(host::HomeAppIcon(apps_[i]->app_id)));
         Label(b, 84, 22, 224, apps_[i]->title.c_str(), kText);
         Label(b, 84, 56, 224, running_ == apps_[i].get() ? "返回应用" : "点击打开", kMuted);
     }

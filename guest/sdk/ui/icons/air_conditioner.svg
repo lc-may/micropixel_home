@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24">
+  <path fill-rule="evenodd" d="
+    M4.5 4h15A2.5 2.5 0 0 1 22 6.5v5a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 11.5v-5A2.5 2.5 0 0 1 4.5 4Z
+    m0 2a.5.5 0 0 0-.5.5v5a.5.5 0 0 0 .5.5H6v-1a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1h1.5a.5.5 0 0 0 .5-.5v-5a.5.5 0 0 0-.5-.5Z
+    M8 17v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 2 0Z
+    m5 0v3a1 1 0 0 1-2 0v-3a1 1 0 0 1 2 0Z
+    m5 0v2a1 1 0 0 1-2 0v-2a1 1 0 0 1 2 0Z"/>
+</svg>

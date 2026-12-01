@@ -39,7 +39,6 @@
 #endif
 #include "mpx_guest_clock-alarm.h"
 #include "mpx_guest_netease-music.h"
-#include "mpx_guest_news.h"
 #include "mpx_guest_settings.h"
 #include "mpx_guest_weather.h"
 #include "sdk_hello.h"
@@ -107,12 +106,6 @@ constexpr EmbeddedApp kApps[] = {
      .music = true,
      .linear_growth_pages = kMusicGrowthPages,
      .bundle_id = "micropixel.netease-music"},
-    {.name = "news",
-     ORION_CATALOG_IMAGE(news),
-     .activity = true,
-     .component_flags = kActivity,
-     .linear_growth_pages = kAtlasAppGrowthPages,
-     .bundle_id = "micropixel.news"},
 #if defined(CONFIG_BT_A2DP)
     {.name = "bluetooth-speaker",
      ORION_CATALOG_IMAGE(bluetooth_speaker),
@@ -121,6 +114,13 @@ constexpr EmbeddedApp kApps[] = {
      .bluetooth_speaker = true,
      .linear_growth_pages = kAtlasAppGrowthPages,
      .bundle_id = "micropixel.bluetooth-speaker"},
+#endif
+#if WASM_ENABLE_AOT
+    {.name = "birdsong",
+     ORION_CATALOG_IMAGE(birdsong),
+     .activity = true,
+     .linear_growth_pages = kAtlasAppGrowthPages,
+     .bundle_id = "micropixel.birdsong"},
 #endif
     {.name = "sdk_hello", ORION_CATALOG_IMAGE(sdk_hello), .bundle_id = "micropixel.sdk_hello"},
     {.name = "timer_counter", ORION_CATALOG_IMAGE(timer_counter), .bundle_id = "micropixel.timer_counter"},
@@ -134,18 +134,16 @@ struct HomeTile {
     HomeAppRole role;
 };
 constexpr HomeTile kHomeTiles[]{
-    {"配置", HomeAppRole::kSettings},
-    {"闹钟", HomeAppRole::kClock},
-    {"天气", HomeAppRole::kWeather},
-    {"网易云音乐", HomeAppRole::kMusic},
-    {"新闻", HomeAppRole::kNews},
+    {"配置", HomeAppRole::kNone},      {"闹钟", HomeAppRole::kClock},
+    {"天气", HomeAppRole::kWeather},   {"网易云音乐", HomeAppRole::kMusic},
 #if defined(CONFIG_BT_A2DP)
-    {"蓝牙音箱", HomeAppRole::kDiagnostic},
+    {"蓝牙音箱", HomeAppRole::kNone},
 #endif
-    {"SDK Hello", HomeAppRole::kDiagnostic},
-    {"定时器测试", HomeAppRole::kDiagnostic},
-    {"音频测试", HomeAppRole::kDiagnostic},
-    {"错误处理测试", HomeAppRole::kDiagnostic},
+#if WASM_ENABLE_AOT
+    {"鸟鸣图鉴", HomeAppRole::kNone},
+#endif
+    {"SDK Hello", HomeAppRole::kNone}, {"定时器测试", HomeAppRole::kNone},
+    {"音频测试", HomeAppRole::kNone},  {"错误处理测试", HomeAppRole::kNone},
 };
 static_assert(std::size(kApps) == std::size(kHomeTiles));
 static_assert(kApps[kClockApp].clock);
@@ -374,7 +372,9 @@ class FirmwareApp final {
             const auto now_ms = bflb_mtimer_get_time_us() / 1000U;
             mpx_wireless_poll(static_cast<uint32_t>(now_ms));
             Command command{};
-            if (xQueueReceive(command_queue, &command, pdMS_TO_TICKS(20)) == pdTRUE)
+            // A foreground Guest publishes scene changes independently of console commands.
+            const auto wait_ms = has_display && Foreground() ? 10U : 20U;
+            if (xQueueReceive(command_queue, &command, pdMS_TO_TICKS(wait_ms)) == pdTRUE)
                 HandleCommand(command, has_display);
             UpdateSessions(now_ms);
             if (has_display) Draw(now_ms);
@@ -618,7 +618,7 @@ class FirmwareApp final {
         home_.ClearApps();
         for (uint32_t i = 0; i < apps_.size(); ++i) {
             if (!apps_[i].Available()) continue;
-            auto role = i < std::size(kHomeTiles) ? kHomeTiles[i].role : HomeAppRole::kDiagnostic;
+            auto role = i < std::size(kHomeTiles) ? kHomeTiles[i].role : HomeAppRole::kNone;
 #if WASM_ENABLE_AOT
             const auto& app = (*records_)[i];
             const std::string_view id = app.id.data();
@@ -626,10 +626,10 @@ class FirmwareApp final {
                 role = HomeAppRole::kLightSequence;
             else if (id == "micropixel.central-ac")
                 role = HomeAppRole::kCentralAc;
-            home_.AddApp(i, app.title.data(), role);
+            home_.AddApp(i, app.title.data(), id, role);
             home_.AddManagedApp(i, app.title.data(), app.version.data());
 #else
-            home_.AddApp(i, kHomeTiles[i].title, role);
+            home_.AddApp(i, kHomeTiles[i].title, kApps[i].bundle_id, role);
 #endif
         }
 #if WASM_ENABLE_AOT

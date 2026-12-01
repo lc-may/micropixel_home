@@ -10,7 +10,7 @@ WAMR 沿用 Core ABI、`ServiceRegistry`、`EventQueue` 和 `AppManager`，固�
 Guest 在实例化时按应用上限预留 PSRAM，支持时钟、日志、事件等待、硬件随机数、语言和启动参数，
 以及定时器、合成音效和 PCM 流。定时器支持一次触发、周期、取消和销毁，Guest 在
 `event_wait` 取走到期事件，周期跨过多次截止时间时合并为一次事件。
-配置、日历与提醒、天气、网易云音乐、新闻，以及支持 A2DP 时的蓝牙音箱各自打包为 Bundle v1，
+配置、日历与提醒、天气、网易云音乐、鸟鸣图鉴，以及支持 A2DP 时的蓝牙音箱各自打包为 Bundle v1，
 压缩后写进出厂 `orion_app_store.bin`。Host 从 LittleFS
 应用卷读取安装记录，在 PSRAM 中解压、校验、重定位并执行。AOT 应用停止采用协作事件。`ORION_AOT=0` 构建带指令预算的
 解释器固件，应用字节码随固件嵌入。
@@ -54,7 +54,7 @@ mpx home
 mpx back
 mpx run settings
 mpx run weather
-mpx run news
+mpx run birdsong
 mpx run netease-music
 mpx run netease-music --song=139774
 mpx run netease-music --login
@@ -84,7 +84,7 @@ mpx stop audio_pcm_stream
 
 | PC 功能 | Orion 接入 |
 | --- | --- |
-| 原生 Wasm、应用目录与生命周期 | 触控和串口操作已安装目录，复用 `AppManager` 管理四个 Session。首页可启动配置、闹钟、天气、网易云音乐和新闻。媒体 Widget 和点对点播放控制复用 `AppHub`。 |
+| 原生 Wasm、应用目录与生命周期 | 触控和串口操作已安装目录，复用 `AppManager` 管理四个 Session。鸟鸣图鉴和蓝牙音箱可从默认 AOT 固件的「全部应用」打开。媒体 Widget 和点对点播放控制复用 `AppHub`。 |
 | SDL 显示和触控、Home 与应用 UI | Orion 和 PC 共享 Home 的布局、配色和 Material 图标，480×480 LVGL 对接 ST7102 与 ST7123。前台 Guest 支持逻辑画布缩放、文字、裁剪、动态纹理和 JPEG/PNG 解码。天气和音乐 Widget 接收各自后台 Session 的最新快照。 |
 | 文件和 SQLite、资源包、本地安装 | `mp_kv` 保存 Wi-Fi 等系统配置。`mp_apps` 保存已安装的 Bundle 和按 AppId 隔离的 Guest KV。详见[应用私有数据](app-store.zh-CN.md#应用私有数据)。 |
 | POSIX 网络、HTTPS/MQTT、市场及联网 Guest | 配置 Guest 管理 Wi-Fi STA。Network 1.3 提供活动和后台 Service 两条 HTTPS 通道，支持 GET、POST、响应头和接收超时。明文 HTTP、MQTT 和联网市场待接入。 |
@@ -110,7 +110,7 @@ Session 进入后台时释放像素缓冲，回到前台后用保留的场景重
 | --- | ---: | ---: | ---: |
 | 网易云音乐 | 192 KiB | 960 KiB | 1152 KiB |
 | 闹钟 | 256 KiB | 1152 KiB | 1408 KiB |
-| 天气、新闻 | 256 KiB | 768 KiB | 1024 KiB |
+| 天气 | 256 KiB | 768 KiB | 1024 KiB |
 | 配置 | 192 KiB | 128 KiB | 320 KiB |
 | 诊断应用 | 64 KiB | 0 KiB | 64 KiB |
 
@@ -287,7 +287,7 @@ SDK 根目录存放原理图等本地文件时，可通过 `BL_SDK_BASE` 指向�
 
 构建调用 MicroPixel SDK 编译 [audio_pcm_stream Guest](../../../guest/tests/conformance/audio_pcm_stream.cpp)，
 把 RV32F AOT 嵌入 `build-orion-audio/build_out/micropixel_orion_audio_bl618dg_ap.bin`。
-固件复用 Host 的混音器和 PCM 流服务，JY6316 以 16 kHz、PCM16 四槽模式运行，扬声器输出走 CH0。
+固件复用 Host 的混音器和 PCM 流服务，扬声器输出为 48 kHz、16-bit 单声道 PCM，通过 JY6316 四槽接口的 CH0 传输。
 Guest 自启动，先以 Codec 音量 75/100 播放 3 秒的 1 kHz 正弦波，再用同频 PCM
 测试背压、低水位事件、双声道下混和 2 倍重采样。
 只有 Guest 返回成功并有非零 PCM 提交给 xcodec 时才打印
@@ -340,7 +340,7 @@ Orion BSP 复用 BL618DG DK 的 `board_rf.c` 和工厂 RF 参数。在 Wi-Fi 单
 单无线固件的配置 Guest 会显示另一接口不可用。
 
 Host 固件使用 SDK 原生 ILP32D，无线库、显示和音频在同一个 AP 核上运行。
-ILP32F AOT 测试使用独立验证固件。默认构建为天气、新闻和网易云音乐提供 HTTPS，
+ILP32F AOT 测试使用独立验证固件。默认构建为天气和网易云音乐提供 HTTPS，
 支持 JPEG/PNG 解码和 MP3 流式播放。天气更新由常驻 Service 发起。
 
 BLE 和经典蓝牙的扫描结果按「鼠标、键盘和笔」「音频」「其他设备」分组。BLE 使用广播和扫描响应中的
@@ -356,7 +356,10 @@ Appearance 与服务 UUID，经典蓝牙使用 Class of Device 和扩展查询�
 - **发送 · Source** 可连接处于配对模式的蓝牙音箱或耳机。扫描后点选设备，连接 ACL 后点「连接音频」。音频开始传输后，Orion 上通过系统音频服务播放的声音会送到对端。「暂停音频」和「开始音频」控制 A2DP stream。
 
 授权 Guest 使用 `sdk/bluetooth.hpp` 打开 Bluetooth Service。控制方法入队后通过 `Status` 读取完成状态和 SDK 错误码。
-扫描结果按 `scan_revision` 读取。配对、查看绑定和取消配对使用经典蓝牙地址。当前 SDK 配置将经典蓝牙绑定保存在运行内存中。
+扫描结果按 `scan_revision` 读取。配对、查看绑定和取消配对使用经典蓝牙地址。
+Host 将 BLE 和经典蓝牙的配对记录写入 `mp_kv` 上的 `settings.bt.v1`，与 Wi-Fi 使用同一 LittleFS 分区。
+系统启动时在蓝牙初始化前读取文件，BLE 长期密钥和经典蓝牙链路密钥随绑定恢复。
+「配置」应用通过系统服务管理绑定。取消配对时同步更新文件，其他设备的绑定继续保留。
 
 默认音频路由 `MPX_BT_AUDIO_SYSTEM` 连接 Host 混音器。切换到 `MPX_BT_AUDIO_GUEST` 后，
 Sink 可通过 `ReadPcm` 取出已解码音频，Source 可通过 `WritePcm` 提供待编码音频。

@@ -1,0 +1,320 @@
+diff --git a/components/wireless/bluetooth/Kconfig b/components/wireless/bluetooth/Kconfig
+index a17cc7bc..8abd9c28 100644
+--- a/components/wireless/bluetooth/Kconfig
++++ b/components/wireless/bluetooth/Kconfig
+@@ -471,12 +471,17 @@ config BT_SETTINGS
+     bool "Settings-based persistent storage"
+     default n
+     select LITTLEFS if BLUETOOTH && !BLE_HOST_DISABLE && !BLE_BEACON_ONLY && !NIMBLE
+-    select LITTLEFS_KV_EASYFLASH if BLUETOOTH && !BLE_HOST_DISABLE && !BLE_BEACON_ONLY && !NIMBLE
++    select LITTLEFS_KV_EASYFLASH if BLUETOOTH && !BLE_HOST_DISABLE && !BLE_BEACON_ONLY && !NIMBLE && !BT_SETTINGS_CUSTOM_BACKEND
+     help
+       Enable storing Bluetooth settings (bonds, CCC, etc.) through the
+       settings subsystem. The SDK host uses the automatically initialized
+       LittleFS key-value store on PSM.
+ 
++config BT_SETTINGS_CUSTOM_BACKEND
++    bool "Platform-supplied Bluetooth settings backend"
++    depends on BT_SETTINGS
++    default n
++
+ config BLE_TP_SERVER
+     bool "Throughput server"
+     default n
+diff --git a/components/wireless/bluetooth/blestack/src/host/conn.c b/components/wireless/bluetooth/blestack/src/host/conn.c
+index d76471ca..d3b1bf83 100644
+--- a/components/wireless/bluetooth/blestack/src/host/conn.c
++++ b/components/wireless/bluetooth/blestack/src/host/conn.c
+@@ -1364,7 +1364,6 @@ int bt_conn_le_start_encryption(struct bt_conn *conn, u8_t rand[8],
+ 	if (len < sizeof(cp->ltk)) {
+ 		(void)memset(cp->ltk + len, 0, sizeof(cp->ltk) - len);
+ 	}
+-	BT_WARN("BLE LTK: %s\r\n",bt_hex(ltk,len));
+ 	return bt_hci_cmd_send_sync(BT_HCI_OP_LE_START_ENCRYPTION, buf, NULL);
+ }
+ #endif /* CONFIG_BT_SMP */
+diff --git a/components/wireless/bluetooth/blestack/src/host/gatt.c b/components/wireless/bluetooth/blestack/src/host/gatt.c
+index 88c53efe..aa5214cb 100644
+--- a/components/wireless/bluetooth/blestack/src/host/gatt.c
++++ b/components/wireless/bluetooth/blestack/src/host/gatt.c
+@@ -4324,7 +4324,7 @@ static int ccc_set(const char *name, size_t len_rd, settings_read_cb read_cb,
+         #endif
+ 		
+         #if defined(BFLB_BLE)
+-        err = bt_settings_get_bin(key, (u8_t *)ccc_store, CCC_STORE_MAX, &len);
++        err = bt_settings_get_bin(key, (u8_t *)ccc_store, sizeof(ccc_store), &len);
+         if(err)
+             return err;
+ 
+diff --git a/components/wireless/bluetooth/blestack/src/host/hci_core.c b/components/wireless/bluetooth/blestack/src/host/hci_core.c
+index 52fe7c66..a7ae6046 100644
+--- a/components/wireless/bluetooth/blestack/src/host/hci_core.c
++++ b/components/wireless/bluetooth/blestack/src/host/hci_core.c
+@@ -2664,8 +2664,6 @@ static void link_key_notify(struct net_buf *buf)
+ 	struct bt_hci_evt_link_key_notify *evt = (void *)buf->data;
+ 	struct bt_conn *conn;
+ 
+-        BT_WARN("BREDR Link Key: %s\r\n",bt_hex(evt->link_key,BT_SMP_MAX_ENC_KEY_SIZE));
+-
+ 	conn = bt_conn_lookup_addr_br(&evt->bdaddr);
+ 	if (!conn) {
+ 		BT_ERR("Can't find conn for %s", bt_addr_str(&evt->bdaddr));
+@@ -4040,7 +4038,6 @@ static void le_ltk_request(struct net_buf *buf)
+ 
+ 	if (bt_smp_request_ltk(conn, evt->rand, evt->ediv, ltk)) {
+ 		le_ltk_reply(handle, ltk);
+-		BT_WARN("BLE LTK: %s\r\n",bt_hex(ltk,BT_SMP_MAX_ENC_KEY_SIZE));
+ 	} else {
+ 		le_ltk_neg_reply(handle);
+ 	}
+diff --git a/components/wireless/bluetooth/blestack/src/host/keys.c b/components/wireless/bluetooth/blestack/src/host/keys.c
+index 237d9d99..0b417f7f 100644
+--- a/components/wireless/bluetooth/blestack/src/host/keys.c
++++ b/components/wireless/bluetooth/blestack/src/host/keys.c
+@@ -27,7 +27,7 @@
+ #include "settings.h"
+ #include "keys.h"
+ #if defined(BFLB_BLE)
+-#if defined(CONFIG_BT_SETTINGS)
++#if defined(CONFIG_BT_SETTINGS) && !defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
+ #include "lfs_kv.h"
+ #endif
+ #endif
+@@ -265,7 +265,10 @@ void bt_keys_clear(struct bt_keys *keys)
+     
+     memset(keys, 0, sizeof(*keys));
+     
+-    #if defined (CONFIG_BT_SETTINGS)
++    #if defined(CONFIG_BT_SETTINGS) && defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    /* The vendor serializes the whole pool. Preserve the other bonds. */
++    (void)bt_keys_store(keys);
++    #elif defined(CONFIG_BT_SETTINGS)
+     size_t len = 0;
+ 
+     if (lfs_kv_get_blob(NV_KEY_POOL, NULL, 0, &len) == 0) {
+@@ -330,7 +333,12 @@ int bt_keys_store(struct bt_keys *keys)
+ {
+ #if defined(BFLB_BLE)
+     int err;
+-    err = bt_settings_set_bin(NV_KEY_POOL, (const u8_t *)&key_pool[0], sizeof(key_pool)); 
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    err = bt_settings_set_bin(NV_KEY_POOL, (const u8_t *)key_pool,
++                              CONFIG_BT_MAX_PAIRED * sizeof(*key_pool));
++#else
++    err = bt_settings_set_bin(NV_KEY_POOL, (const u8_t *)&key_pool[0], sizeof(key_pool));
++#endif
+     return err;
+ #else
+ 	char val[BT_SETTINGS_SIZE(BT_KEYS_STORAGE_LEN)];
+@@ -488,7 +496,23 @@ static int keys_commit(void)
+ #if defined(BFLB_BLE)
+ int bt_keys_load(void)
+ {
+-    return bt_settings_get_bin(NV_KEY_POOL, (u8_t *)&key_pool[0], sizeof(key_pool), NULL);    
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    const size_t size = CONFIG_BT_MAX_PAIRED * sizeof(*key_pool);
++    size_t length = 0;
++    const int err = bt_settings_get_bin(NV_KEY_POOL, (u8_t *)key_pool, size, &length);
++    if (err || (length && length != size)) {
++        memset(key_pool, 0, size);
++        return err ? err : -EINVAL;
++    }
++    #if IS_ENABLED(CONFIG_BT_KEYS_OVERWRITE_OLDEST)
++    for (size_t i = 0; i < CONFIG_BT_MAX_PAIRED; ++i) {
++        aging_counter_val = MAX(aging_counter_val, key_pool[i].aging_counter);
++    }
++    #endif
++    return 0;
++#else
++    return bt_settings_get_bin(NV_KEY_POOL, (u8_t *)&key_pool[0], sizeof(key_pool), NULL);
++#endif
+ }
+ #endif
+ 
+diff --git a/components/wireless/bluetooth/blestack/src/host/keys_br.c b/components/wireless/bluetooth/blestack/src/host/keys_br.c
+index b2b8fa9e..d3049176 100644
+--- a/components/wireless/bluetooth/blestack/src/host/keys_br.c
++++ b/components/wireless/bluetooth/blestack/src/host/keys_br.c
+@@ -52,8 +52,16 @@ static int bt_key_get(const char *key, void *buffer, int *buffer_len)
+ 	int ret = 0;
+ 
+ 	#if defined(CONFIG_BT_SETTINGS)
++	#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++	size_t length = 0;
++	ret = bt_settings_get_bin(key, buffer, *buffer_len, &length);
++	if (!ret && length && length != (size_t)*buffer_len) {
++		ret = -EINVAL;
++	}
++	#else
+ 	ret = bt_settings_get_bin(key,buffer,*buffer_len,NULL);
+ 	#endif
++	#endif
+ 
+ 	return ret;
+ }
+@@ -111,10 +119,6 @@ int bt_keys_br_init(void)
+ 	int len = sizeof(struct bt_link_keys);
+ 
+ 	memset(&key_list.keys,0,sizeof(struct bt_link_keys));
+-	for(int i=0;i<MAX_LINK_KEY_NUMBER;i++){
+-		memset(&key_list.keys.link_key[i],0,MAX_LINK_KEY_NUMBER);
+-		memset(&key_list.keys.used[i],0,MAX_LINK_KEY_NUMBER);
+-	}
+ 
+ 	key_list.keys.tag = LINK_KEY_TAG;
+ 	key_list.ops = &ops;
+@@ -148,7 +152,7 @@ static int bt_keys_link_key_set(const struct bt_keys_link_key *key)
+ 	uint8_t exist = 0;
+ 	int ret = 0;
+ 
+-	for(int i=0;i<sizeof(key_list.keys.link_key);i++){
++	for(int i=0;i<MAX_LINK_KEY_NUMBER;i++){
+ 		if(!memcmp(&key_list.keys.link_key[i],key,sizeof(*key))){
+ 			exist = 1;
+ 			break;
+@@ -210,8 +214,9 @@ static int bt_keys_link_key_del(const struct bt_keys_link_key *key)
+ 			key_list.keys.used[i] = 0;
+ 			if(key_list.ops && key_list.ops->key_set){
+ 				key_list.keys.tag = LINK_KEY_TAG;
+-				key_list.ops->key_set(LINK_KEY,&key_list.keys,sizeof(struct bt_link_keys),1);
++				return key_list.ops->key_set(LINK_KEY,&key_list.keys,sizeof(struct bt_link_keys),1);
+ 			}
++			break;
+ 		}
+ 	}
+ 
+diff --git a/components/wireless/bluetooth/blestack/src/host/settings.c b/components/wireless/bluetooth/blestack/src/host/settings.c
+index 6b8048e5..7643ad43 100644
+--- a/components/wireless/bluetooth/blestack/src/host/settings.c
++++ b/components/wireless/bluetooth/blestack/src/host/settings.c
+@@ -20,8 +20,12 @@
+ #if defined(BFLB_BLE)
+ #include <stdlib.h>
+ #if defined(CONFIG_BT_SETTINGS)
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++#include "platform/wireless/bluetooth_settings.h"
++#else
+ #include "lfs_kv.h"
+ #endif
++#endif
+ #include <FreeRTOS.h>
+ #include "portable.h"
+ #endif
+@@ -236,11 +240,18 @@ K_WORK_DEFINE(save_id_work, save_id);
+ #if defined(CONFIG_BT_SETTINGS)
+ int bt_settings_set_bin(const char *key, const uint8_t *value, size_t length)
+ {    
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    return mpx_bt_settings_write(key, value, length);
++#else
+     return lfs_kv_set_blob(key, value, length);
++#endif
+ }
+ 
+ int bt_settings_get_bin(const char *key, u8_t *value, size_t exp_len, size_t *real_len)
+ {
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    return mpx_bt_settings_read(key, value, exp_len, real_len);
++#else
+     size_t rlen;
+ 
+     rlen = lfs_kv_get_blob(key, value, exp_len, NULL);
+@@ -249,10 +260,14 @@ int bt_settings_get_bin(const char *key, u8_t *value, size_t exp_len, size_t *re
+         *real_len = rlen;
+ 
+     return 0;
++#endif
+ }
+ 
+ int settings_delete(const char *key)
+ {
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++    return mpx_bt_settings_remove(key);
++#else
+     size_t len = 0;
+ 
+     if (lfs_kv_get_blob(key, NULL, 0, &len) == 0) {
+@@ -261,6 +276,7 @@ int settings_delete(const char *key)
+     }
+ 
+     return lfs_kv_del(key);
++#endif
+ }
+ 
+ int settings_save_one(const char *key, const u8_t *value, size_t length)
+diff --git a/components/wireless/bluetooth/blestack/src/host/smp.c b/components/wireless/bluetooth/blestack/src/host/smp.c
+index ce0c42ad..e5aa86b2 100644
+--- a/components/wireless/bluetooth/blestack/src/host/smp.c
++++ b/components/wireless/bluetooth/blestack/src/host/smp.c
+@@ -1032,6 +1032,15 @@ static void sc_derive_link_key(struct bt_smp *smp)
+ 	 * At this point remote device identity is known so we can use
+ 	 * destination address here
+ 	 */
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++	link_key = bt_keys_find_link_key(&conn->le.dst.a);
++	if (link_key &&
++	    ((link_key->flags & BT_LINK_KEY_AUTHENTICATED &&
++	      !(conn->le.keys->flags & BT_KEYS_AUTHENTICATED)) ||
++	     conn->le.keys->enc_size < sizeof(conn->le.keys->ltk.val))) {
++		return;
++	}
++#endif
+ 	link_key = bt_keys_get_link_key(&conn->le.dst.a);
+ 	if (!link_key) {
+ 		return;
+@@ -1060,6 +1069,7 @@ static void sc_derive_link_key(struct bt_smp *smp)
+ 
+ 	if (smp_h6(ilk, lebr, link_key->val)) {
+ 		bt_keys_link_key_clear(link_key);
++		return;
+ 	}
+ 
+ 	link_key->flags |= BT_LINK_KEY_SC;
+@@ -1069,6 +1079,12 @@ static void sc_derive_link_key(struct bt_smp *smp)
+ 	} else {
+ 		link_key->flags &= ~BT_LINK_KEY_AUTHENTICATED;
+ 	}
++
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++	if (atomic_test_bit(smp->flags, SMP_FLAG_BOND)) {
++		bt_keys_link_key_store(link_key);
++	}
++#endif
+ }
+ 
+ static void smp_br_reset(struct bt_smp_br *smp)
+@@ -1190,6 +1206,19 @@ static void smp_br_init(struct bt_smp_br *smp)
+ 		     sizeof(*smp) - (sizeof(smp->chan) + sizeof(smp->work)));
+ 
+ 	atomic_set_bit(&smp->allowed_cmds, BT_SMP_CMD_PAIRING_FAIL);
++
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++	/* BR/EDR SMP inherits bonding from the encrypted Classic link.
++	 * The BR/EDR SMP messages do not negotiate the Bonding flag.
++	 */
++	const struct bt_conn *conn = smp->chan.chan.conn;
++	const struct bt_keys_link_key *link_key = conn->br.link_key;
++	if (conn->encrypt == 0x02 && link_key && (link_key->flags & BT_LINK_KEY_SC) &&
++	    !(link_key->flags & BT_LINK_KEY_DEBUG) &&
++	    !atomic_test_bit(conn->flags, BT_CONN_BR_NOBOND)) {
++		atomic_set_bit(smp->flags, SMP_FLAG_BOND);
++	}
++#endif
+ }
+ 
+ static void smp_br_derive_ltk(struct bt_smp_br *smp)
+@@ -1219,6 +1248,14 @@ static void smp_br_derive_ltk(struct bt_smp_br *smp)
+ 	bt_addr_copy(&addr.a, &conn->br.dst);
+ 	addr.type = BT_ADDR_LE_PUBLIC;
+ 
++#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
++	keys = bt_keys_find_addr(conn->id, &addr);
++	if (keys && (keys->enc_size > smp->enc_key_size ||
++		     ((keys->flags & BT_KEYS_AUTHENTICATED) &&
++		      !(link_key->flags & BT_LINK_KEY_AUTHENTICATED)))) {
++		return;
++	}
++#endif
+ 	keys = bt_keys_get_type(BT_KEYS_LTK_P256, conn->id, &addr);
+ 	if (!keys) {
+ 		BT_ERR("No keys space for %s", bt_addr_le_str(&addr));

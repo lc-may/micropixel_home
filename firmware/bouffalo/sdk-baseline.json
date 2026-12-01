@@ -39,7 +39,15 @@
       "bsp/board/bl618dgdk/board_rf.c": "8e3e758e7e3893d0334d5c57a3629e900d9232befc7b27f7d155618e7a3d080b",
       "components/wireless/bluetooth/blestack/src/host/l2cap_br.c": "c70738e1d1fbb468db481243e6a4b6ebba8fd65e5978d1bfd9fd75c685d00f09",
       "components/wireless/bluetooth/blestack/src/host/l2cap_internal.h": "89e67ec2d613a58cf925cb8735e4135e4358217161ea150187ae9e6b64e1bedf",
-      "drivers/soc/bl618dg/std/startup/mn/vector.S": "858f0a67880b3587d399137e4e8da60756855948f0a42ab6c07074af48b03f42"
+      "drivers/soc/bl618dg/std/startup/mn/vector.S": "858f0a67880b3587d399137e4e8da60756855948f0a42ab6c07074af48b03f42",
+      "components/wireless/bluetooth/Kconfig": "0175951b3d7e9869c002a8ec8afb3568bc86ac8571bab42dc8f6ec9a00e3611c",
+      "components/wireless/bluetooth/blestack/src/host/conn.c": "4fca157495898b48286caf63077ca7d50f8bf45fefdd136c9918d87e54e2c918",
+      "components/wireless/bluetooth/blestack/src/host/gatt.c": "bd52c27b251ee13f96c6132744d8b158db48433c3c91da708df53b20612583f1",
+      "components/wireless/bluetooth/blestack/src/host/hci_core.c": "220049eea5940b3d508ba134f761895a5d062d5e264798553cee1e5b9787faa8",
+      "components/wireless/bluetooth/blestack/src/host/keys.c": "b5a25b7d9fab405c2d480010021c16d44825a31d33785933d330326d8f909909",
+      "components/wireless/bluetooth/blestack/src/host/keys_br.c": "1c53a27242995d38173d259bfea6f2114887798ea2867db5522e3ac80ec0b47b",
+      "components/wireless/bluetooth/blestack/src/host/settings.c": "dc8c1a8e1d891f5cf5b4b9b87dbbd10b63256d700a3059340e3715344a7530aa",
+      "components/wireless/bluetooth/blestack/src/host/smp.c": "35db2c27593d39a2d97c2a4b77897a5db2d61b53052eac4e3a5162c2b7d7b772"
     }
   }
 }

@@ -21,8 +21,24 @@ endif()
 set(_guest_options_file "${_generated}/guest-build-options.txt")
 file(GENERATE OUTPUT "${_guest_options_file}" CONTENT "${_guest_options}\n${_embed_options}\n")
 function(_mpx_build_orion_guest name source header bundles)
+    set(_resource_pack)
+    set(_resource_options)
     if(IS_DIRECTORY "${source}")
+        set(_manifest "${source}/app.json")
         file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${source}/*.cpp" "${source}/*.hpp" "${source}/*.json")
+        if(MPX_ORION_AOT)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_manifest}")
+            file(READ "${_manifest}" _manifest_json)
+            string(JSON _asset_manifest ERROR_VARIABLE _asset_error GET "${_manifest_json}" asset_manifest)
+            if(NOT _asset_error AND NOT _asset_manifest STREQUAL "")
+                set(_resource_pack "${_generated}/${name}/generated/resources.pack")
+                set(_resource_options --resource-pack "${_resource_pack}")
+                get_filename_component(_asset_dir "${source}/${_asset_manifest}" DIRECTORY)
+                file(GLOB_RECURSE _assets CONFIGURE_DEPENDS LIST_DIRECTORIES false "${_asset_dir}/*")
+                list(APPEND _sources ${_assets})
+                list(REMOVE_DUPLICATES _sources)
+            endif()
+        endif()
     else()
         set(_sources "${source}")
     endif()
@@ -32,16 +48,14 @@ function(_mpx_build_orion_guest name source header bundles)
         set(_output "${_generated}/${header}")
         target_sources(app PRIVATE "${_output}")
     endif()
-    add_custom_command(OUTPUT "${_output}"
+    add_custom_command(OUTPUT "${_output}" ${_resource_pack}
         COMMAND python3 "${_repo}/tools/pc.py" "${source}" ${_guest_options} --output-dir "${_generated}/${name}"
         COMMAND python3 "${MPX_ROOT}/tools/embed_wasm.py" "${_generated}/${name}/${name}.wasm" "${_output}" ${_embed_options}
         DEPENDS ${_sources} ${_guest_sdk} "${_guest_options_file}" "${_repo}/tools/pc.py" "${_repo}/tools/micropixel"
             "${_repo}/tools/build_app_bundle.py" "${MPX_ROOT}/tools/embed_wasm.py" ${_embed_dependencies}
         VERBATIM)
     if(MPX_ORION_AOT)
-        if(IS_DIRECTORY "${source}")
-            set(_manifest "${source}/app.json")
-        else()
+        if(NOT IS_DIRECTORY "${source}")
             set(_manifest "${_generated}/${name}.json")
             file(GENERATE OUTPUT "${_manifest}" CONTENT
                 "{\"schema_version\":1,\"app_id\":\"micropixel.${name}\",\"version\":\"1.0.0\",\"title\":\"${name}\"}")
@@ -49,8 +63,8 @@ function(_mpx_build_orion_guest name source header bundles)
         set(_bundle "${_generated}/${name}/${name}.bundle.bin")
         add_custom_command(OUTPUT "${_bundle}"
             COMMAND python3 "${_repo}/tools/build_app_bundle.py" --app-manifest "${_manifest}"
-                --aot "${_output}" --aot-target riscv32-ilp32d --output "${_bundle}"
-            DEPENDS "${_output}" "${_manifest}" "${_repo}/tools/build_app_bundle.py"
+                --aot "${_output}" --aot-target riscv32-ilp32d ${_resource_options} --output "${_bundle}"
+            DEPENDS "${_output}" ${_resource_pack} "${_manifest}" "${_repo}/tools/build_app_bundle.py"
             VERBATIM)
         set(${bundles} ${${bundles}} "${_bundle}" PARENT_SCOPE)
     endif()
@@ -82,6 +96,7 @@ endif()
 set(_host_port_sources
     "${MPX_ROOT}/host/controller/media_widgets.cpp"
     "${MPX_ROOT}/platform/graphics/image_decode.c"
+    "${MPX_ROOT}/platform/graphics/image_decode_mjdec.cpp"
     "${MPX_ROOT}/platform/wireless/wireless.c"
     "${MPX_ROOT}/runtime/abi/alarm_endpoint.cpp"
     "${MPX_ROOT}/runtime/abi/app_storage_endpoint.cpp"

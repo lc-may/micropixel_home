@@ -20,6 +20,10 @@
 #include "wifi_mgmr_ext.h"
 #include "wifi_scan_results.h"
 #endif
+#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
+#include "bluetooth_settings.h"
+#include "platform/storage/file_store.h"
+#endif
 #if defined(CONFIG_COEX)
 #include "wifi_mgmr_coex.h"
 #endif
@@ -484,6 +488,9 @@ static void ble_result(const bt_addr_le_t* address, int8_t rssi, uint8_t type, s
 #endif
 
 void mpx_wireless_init(void) {
+#if defined(CONFIG_BT_SETTINGS_CUSTOM_BACKEND)
+    if (!mpx_files_mount() || !mpx_bt_settings_init()) puts("MicroPixel Bluetooth settings unavailable");
+#endif
 #if defined(CONFIG_FHOST)
     load_wifi_credentials();
     const int result = async_register_event_filter(EV_WIFI, wifi_event, NULL);

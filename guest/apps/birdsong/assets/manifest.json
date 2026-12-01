@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {"name": "robin-rest", "format": "jpeg", "path": "robin_rest.jpg"},
+    {"name": "robin-poses.0", "format": "jpeg", "path": "robin_poses_0.jpg"},
+    {"name": "robin-poses.1", "format": "jpeg", "path": "robin_poses_1.jpg"},
+    {"name": "robin-poses.2", "format": "jpeg", "path": "robin_poses_2.jpg"},
+    {"name": "tit-poses.0", "format": "jpeg", "path": "tit_poses_0.jpg"},
+    {"name": "tit-poses.1", "format": "jpeg", "path": "tit_poses_1.jpg"},
+    {"name": "tit-poses.2", "format": "jpeg", "path": "tit_poses_2.jpg"}
+  ]
+}

@@ -14,6 +14,7 @@
 #include "display/orion_font.hpp"
 #include "freertos/task.h"
 #include "host/controller/media_widgets.hpp"
+#include "host/ui/lvgl/home_app_icons.hpp"
 #include "host/ui/lvgl/home_layout.hpp"
 #include "lv_port_disp.h"
 #include "mm.h"
@@ -39,7 +40,6 @@ namespace art = ui::material_art;
 
 namespace {
 
-constexpr uint32_t kSymbolCount = art::Width * art::Height / (art::Cell * art::Cell);
 constexpr uint32_t kWeatherSymbols = unsigned(art::Symbol::Unavailable) + 1;
 constexpr unsigned kSmallIcon = 22, kWeatherIcon = 36, kControlIcon = 18;
 
@@ -72,7 +72,7 @@ struct IconTile final {
 }  // namespace
 
 struct OrionHome::IconStorage final {
-    std::array<IconTile<kSmallIcon>, kSymbolCount> small;
+    std::array<IconTile<kSmallIcon>, art::SymbolCount> small;
     std::array<IconTile<kWeatherIcon>, kWeatherSymbols> weather;
     IconTile<kControlIcon> play, pause, next;
 };
@@ -129,25 +129,6 @@ void TimeLabel(lv_obj_t* label, uint64_t utc, int32_t offset) {
                               static_cast<unsigned>(minutes % 60));
     } else {
         lv_label_set_text_static(label, "--:--");
-    }
-}
-
-art::Symbol RoleIcon(HomeAppRole role) {
-    switch (role) {
-        case HomeAppRole::kWeather:
-            return art::Symbol::PartlyCloudy;
-        case HomeAppRole::kMusic:
-            return art::Symbol::Music;
-        case HomeAppRole::kClock:
-            return art::Symbol::Calendar;
-        case HomeAppRole::kNews:
-            return art::Symbol::News;
-        case HomeAppRole::kLightSequence:
-            return art::Symbol::Sunny;
-        case HomeAppRole::kCentralAc:
-            return art::Symbol::Snow;
-        default:
-            return art::Symbol::Apps;
     }
 }
 
@@ -263,17 +244,18 @@ bool OrionHome::Initialize(Callbacks callbacks) {
 
     const auto& icon = layout::kCardIcon;
     const auto* card_font = &OrionFontFallback();
-    const auto make_shortcut = [&](layout::Bounds bounds, const char* category, const char* title, HomeAppRole role) {
+    const auto make_shortcut = [&](layout::Bounds bounds, const char* category, const char* title,
+                                   std::string_view app_id) {
         auto* card = Card(home_, bounds, "");
         Label(card, 24, 21, 220, category, layout::kMuted, card_font);
-        Icon(card, icon.x, icon.y, icon.width, unsigned(RoleIcon(role)));
+        Icon(card, icon.x, icon.y, icon.width, unsigned(host::HomeAppIcon(app_id)));
         Label(card, 24, 69, 279, title, layout::kText, card_font);
         auto* status = Label(card, 24, 137, 279, "未安装", layout::kMuted, card_font);
         lv_obj_add_state(card, LV_STATE_DISABLED);
         return Shortcut{card, status};
     };
-    light_shortcut_ = make_shortcut(layout::kAlarm, "灯光", "全屋灯光", HomeAppRole::kLightSequence);
-    ac_shortcut_ = make_shortcut(layout::kAgenda, "空调", "中央空调控制器", HomeAppRole::kCentralAc);
+    light_shortcut_ = make_shortcut(layout::kAlarm, "灯光", "全屋灯光", "micropixel.light-sequence");
+    ac_shortcut_ = make_shortcut(layout::kAgenda, "空调", "中央空调控制器", "micropixel.central-ac");
 
     music_card_ = Card(home_, layout::kMusic, "");
     Label(music_card_, 24, 17, 279, "音乐", layout::kMuted, card_font);
@@ -449,7 +431,7 @@ void OrionHome::BindShortcut(const Shortcut& shortcut, AppTile& app) {
     lv_obj_add_flag(shortcut.status, LV_OBJ_FLAG_HIDDEN);
 }
 
-void OrionHome::AddApp(uint32_t index, const char* title, HomeAppRole role) {
+void OrionHome::AddApp(uint32_t index, const char* title, std::string_view app_id, HomeAppRole role) {
     if (!catalog_) return;
     auto& entry = apps_[index];
     entry = {this, index};
@@ -458,7 +440,7 @@ void OrionHome::AddApp(uint32_t index, const char* title, HomeAppRole role) {
     auto* badge = lv_obj_create(tile);
     Panel(badge, {16, 24, 52, 52}, layout::kRaised, 26);
     lv_obj_remove_flag(badge, LV_OBJ_FLAG_CLICKABLE);
-    Icon(tile, 25, 33, 34, unsigned(RoleIcon(role)));
+    Icon(tile, 25, 33, 34, unsigned(host::HomeAppIcon(app_id)));
     Label(tile, 84, 22, 224, title, layout::kText, &OrionFontFallback());
     Label(tile, 84, 56, 224, "点击打开", layout::kMuted);
     Bind(tile, entry);

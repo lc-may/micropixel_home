@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "app_id": "micropixel.birdsong",
+  "version": "0.3.1",
+  "title": "鸟鸣图鉴",
+  "threading": "none",
+  "sources": ["main.cpp", "syrinx.cpp"],
+  "asset_manifest": "assets/manifest.json",
+  "launch_asset": "robin-rest",
+  "requirements": {
+    "schema_version": 1,
+    "display": {
+      "layouts": ["square", "portrait", "landscape"],
+      "min_width": 240,
+      "min_height": 240
+    },
+    "required": [],
+    "optional": ["audio.output", "input.touch"],
+    "any_of": [],
+    "services": {}
+  }
+}

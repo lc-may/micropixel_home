@@ -321,8 +321,22 @@ int32_t GuestPanel::Submit(uint32_t channel, const uint8_t* bytes, uint32_t leng
                        static_cast<unsigned long>(bflb_mtimer_get_time_us() - state.started_us));
                 state.displayed = true;
                 lv_obj_invalidate(state.image_view);
+            } else if (state.image_view && frame.visual_changed) {
+                if (state.scale == LV_SCALE_NONE) {
+                    lv_area_t origin;
+                    lv_obj_get_coords(state.image_view, &origin);
+                    for (size_t i = 0; i < state.compositor.ContentDamageCount(); ++i) {
+                        const auto dirty = state.compositor.ContentDamage(i);
+                        const int32_t x = origin.x1 + static_cast<int32_t>(dirty.x);
+                        const int32_t y = origin.y1 + static_cast<int32_t>(dirty.y);
+                        const lv_area_t area{x, y, x + static_cast<int32_t>(dirty.width) - 1,
+                                             y + static_cast<int32_t>(dirty.height) - 1};
+                        (void)lv_obj_invalidate_area(state.image_view, &area);
+                    }
+                } else {
+                    lv_obj_invalidate(state.image_view);
+                }
             }
-            if (state.image_view && frame.visual_changed) lv_obj_invalidate(state.image_view);
         } else {
             const auto& failure = state.compositor.LastRenderFailure();
             printf("Orion Guest composition failed (%u, draw=%u, pixel format=%lu)\n",

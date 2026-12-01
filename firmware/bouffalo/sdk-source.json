@@ -29,6 +29,20 @@
           "files": [
             "drivers/soc/bl618dg/std/startup/mn/vector.S"
           ]
+        },
+        {
+          "path": "patches/orion-bt-bond-settings.patch",
+          "sha256": "b004d91756a1696cc3194f86a248a0ec63fb8d3f5381325e935cf26f542e7bbb",
+          "files": [
+            "components/wireless/bluetooth/Kconfig",
+            "components/wireless/bluetooth/blestack/src/host/conn.c",
+            "components/wireless/bluetooth/blestack/src/host/gatt.c",
+            "components/wireless/bluetooth/blestack/src/host/hci_core.c",
+            "components/wireless/bluetooth/blestack/src/host/keys.c",
+            "components/wireless/bluetooth/blestack/src/host/keys_br.c",
+            "components/wireless/bluetooth/blestack/src/host/settings.c",
+            "components/wireless/bluetooth/blestack/src/host/smp.c"
+          ]
         }
       ]
     }

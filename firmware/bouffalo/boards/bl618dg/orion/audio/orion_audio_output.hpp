@@ -16,7 +16,7 @@ class OrionAudioOutput final : public platform::audio::AudioOutputPeripheral {
     platform::audio::AudioStatus Stop() override;
     void Shutdown() override;
     const char* Name() const override { return "Orion JY6316"; }
-    uint32_t SampleRate() const override { return 16000U; }
+    uint32_t SampleRate() const override { return 48000U; }
     uint32_t NonzeroWrites() const { return nonzero_writes_.load(std::memory_order_relaxed); }
 
    private:

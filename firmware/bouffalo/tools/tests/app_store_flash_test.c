@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 #include "file_store.h"
+#include "platform/wireless/bluetooth_settings.h"
 
 enum { kBase = 0x400000, kCapacity = 0x400000, kTypical = 200 * 1024, kUpgrade = 768 * 1024 };
 enum { kKvBase = 0x3c9000, kKvCapacity = 0x20000 };
@@ -177,7 +178,7 @@ static void verify_factory(const char* path) {
     assert(mpx_app_store_mount());
     static const char* const defaults[] = {"micropixel.settings", "micropixel.clock-alarm",
                                            "micropixel.weather",  "micropixel.netease-music",
-                                           "micropixel.news",     "micropixel.bluetooth-speaker"};
+                                           "micropixel.birdsong", "micropixel.bluetooth-speaker"};
     const size_t factory_count = sizeof(defaults) / sizeof(*defaults);
     assert(count_apps() == factory_count);
     for (size_t i = 0; i < factory_count; ++i) assert(mpx_app_store_file_size(defaults[i]) > 0);
@@ -199,7 +200,55 @@ static void verify_factory(const char* path) {
     assert(count_apps() == factory_count - 1);
 }
 
+static void verify_bluetooth_settings(const char* path, bool restore) {
+    const uint32_t wifi = 11, le = 22, classic = 33, changed = 44;
+    if (restore) {
+        FILE* image = fopen(path, "rb");
+        assert(image && fread(kv, 1, sizeof(kv), image) == sizeof(kv));
+        assert(fclose(image) == 0);
+    } else {
+        memset(kv, UINT8_MAX, sizeof(kv));
+    }
+    assert(mpx_files_mount() && mpx_bt_settings_init());
+    memset(flash, UINT8_MAX, sizeof(flash));
+    assert(mpx_app_store_mount());
+
+    if (!restore) {
+        assert(mpx_file_write("settings.wifi.v2", &wifi, sizeof(wifi)) == 0);
+        assert(mpx_bt_settings_write("link_key", &classic, sizeof(classic)) == 0);
+        assert(mpx_bt_settings_write("KEY_POOL", &le, sizeof(le)) == 0);
+        assert(mpx_bt_settings_write("bt/ccc/123456789abc0", &le, sizeof(le)) == 0);
+        assert(mpx_bt_settings_remove("bt/ccc/123456789abc0") == 0);
+        injecting_failure = true;
+        writes_until_failure = 0;
+        assert(mpx_bt_settings_write("KEY_POOL", &le, sizeof(le)) == 0);
+        assert(mpx_bt_settings_write("KEY_POOL", &changed, sizeof(changed)) < 0);
+        assert(mpx_bt_settings_remove("link_key") < 0);
+        injecting_failure = false;
+    }
+
+    uint32_t value = 0;
+    size_t length;
+    assert(mpx_bt_settings_read("KEY_POOL", &value, sizeof(value), &length) == 0 && length == sizeof(value));
+    assert(value == le);
+    assert(mpx_bt_settings_read("link_key", &value, sizeof(value), &length) == 0 && length == sizeof(value));
+    assert(value == classic);
+    assert(mpx_bt_settings_read("bt/ccc/123456789abc0", &value, sizeof(value), &length) == 0 && length == 0);
+    assert(mpx_file_read("settings.wifi.v2", &value, sizeof(value), &length) == 0 && value == wifi);
+    assert(mpx_app_data_read("micropixel.settings", "settings.bt.v1", &value, sizeof(value), &length) == LFS_ERR_NOENT);
+
+    if (!restore) {
+        FILE* image = fopen(path, "wb");
+        assert(image && fwrite(kv, 1, sizeof(kv), image) == sizeof(kv));
+        assert(fclose(image) == 0);
+    }
+}
+
 int main(int argc, char** argv) {
+    if (argc == 3) {
+        verify_bluetooth_settings(argv[2], strcmp(argv[1], "--read-bt-settings") == 0);
+        return 0;
+    }
     if (argc == 2) {
         verify_factory(argv[1]);
         return 0;

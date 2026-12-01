@@ -26,6 +26,12 @@ class AppStoreFlashTests(unittest.TestCase):
                 "#include <stdint.h>\nint bflb_flash_read(uint32_t, uint8_t*, uint32_t);\n"
             )
             (root / "FreeRTOS.h").write_text("#define portMAX_DELAY 0xffffffffU\n")
+            (root / "mm.h").write_text(
+                "#include <stdlib.h>\n"
+                "#define MM_FLAG_HEAP_PSRAM_0 1\n#define MM_FLAG_ALIGN_8BYTE 2\n"
+                "static inline void* kmalloc(size_t length, unsigned flags) { (void)flags; return malloc(length); }\n"
+                "#define kfree free\n"
+            )
             (root / "semphr.h").write_text(
                 "#include <assert.h>\n"
                 "typedef unsigned StaticSemaphore_t; typedef StaticSemaphore_t* SemaphoreHandle_t;\n"
@@ -34,19 +40,25 @@ class AppStoreFlashTests(unittest.TestCase):
                 "static inline void xSemaphoreTakeRecursive(SemaphoreHandle_t s, unsigned timeout) {\n"
                 "    (void)timeout; ++*s; }\n"
                 "static inline void xSemaphoreGiveRecursive(SemaphoreHandle_t s) { assert(*s); --*s; }\n"
+                "#define xSemaphoreCreateMutexStatic xSemaphoreCreateRecursiveMutexStatic\n"
+                "#define xSemaphoreTake xSemaphoreTakeRecursive\n#define xSemaphoreGive xSemaphoreGiveRecursive\n"
             )
             source = Path(__file__).with_name("app_store_flash_test.c")
             binary = root / "app_store_flash_test"
             subprocess.run(
-                [shutil.which("cc") or "cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                [shutil.which("cc") or "cc", "-std=gnu11", "-Wall", "-Wextra", "-Werror",
                  "-I", str(root), "-I", str(LITTLEFS), "-I", str(SDK / "components/fs/littlefs/port"),
-                 "-I", str(PORT / "platform/storage"), "-I", str(PORT.parent / "common"),
+                 "-I", str(PORT), "-I", str(PORT / "platform/storage"), "-I", str(PORT.parent / "common"),
                  "-I", str(PORT.parents[1] / "guest"), "-DLFS_THREADSAFE", "-DCONFIG_FREERTOS", "-DWASM_ENABLE_AOT=1",
                  str(source), str(PORT / "platform/storage/file_store.c"),
+                 str(PORT / "platform/wireless/bluetooth_settings.c"),
                  str(LITTLEFS / "lfs.c"), str(LITTLEFS / "lfs_util.c"), "-o", str(binary)],
                 check=True,
             )
             subprocess.run([str(binary)], check=True)
+            settings = root / "settings-partition.bin"
+            subprocess.run([str(binary), "--write-bt-settings", str(settings)], check=True)
+            subprocess.run([str(binary), "--read-bt-settings", str(settings)], check=True)
             if factory := os.environ.get("ORION_FACTORY_APP_STORE"):
                 subprocess.run([str(binary), factory], check=True)
 

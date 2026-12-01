@@ -21,6 +21,10 @@
 
 uint8_t* mpx_decode_image(const uint8_t* bytes, uint32_t length, int* width, int* height) {
     if (!bytes || !length || length > MICROPIXEL_ENCODED_TEXTURE_MAX_BYTES) return NULL;
+#if defined(MICROPIXEL_ORION_HOST) && !defined(CPU_MODEL_A0)
+    uint8_t* decoded = mpx_decode_jpeg_mjdec(bytes, length, width, height);
+    if (decoded) return decoded;
+#endif
     int channels;
     uint8_t* pixels = stbi_load_from_memory(bytes, (int)length, width, height, &channels, 4);
     if (!pixels) return NULL;

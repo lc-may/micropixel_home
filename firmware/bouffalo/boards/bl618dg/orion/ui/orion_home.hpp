@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 #include "abi/micropixel_abi.h"
 #include "display/orion_touch.hpp"
@@ -17,16 +18,7 @@ class MediaWidgets;
 
 enum class ManageAction : uint8_t { kOpen, kRemove, kConfirm, kCancel };
 
-enum class HomeAppRole : uint8_t {
-    kSettings,
-    kClock,
-    kWeather,
-    kMusic,
-    kNews,
-    kLightSequence,
-    kCentralAc,
-    kDiagnostic
-};
+enum class HomeAppRole : uint8_t { kNone, kClock, kWeather, kMusic, kLightSequence, kCentralAc };
 
 class OrionHome final {
    public:
@@ -44,7 +36,7 @@ class OrionHome final {
 
     [[nodiscard]] bool Initialize(Callbacks callbacks);
     void ClearApps();
-    void AddApp(uint32_t index, const char* title, HomeAppRole role);
+    void AddApp(uint32_t index, const char* title, std::string_view app_id, HomeAppRole role);
     void AddManagedApp(uint32_t index, const char* title, const char* version);
     void ManageStatus(const char* text, bool confirm, bool cancel);
     void ManageSpace(uint32_t count, uint32_t limit, size_t free_bytes);
