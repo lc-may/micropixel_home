@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {"name": "orange-cat", "format": "jpeg", "path": "orange_cat.jpg"},
+    {"name": "orange-cat-meow", "format": "jpeg", "path": "orange_cat_meow.jpg"}
+  ]
+}

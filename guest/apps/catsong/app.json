@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "app_id": "micropixel.catsong",
+  "version": "0.1.1",
+  "title": "猫声图鉴",
+  "threading": "none",
+  "sources": ["main.cpp", "cat_voice.cpp"],
+  "asset_manifest": "assets/manifest.json",
+  "launch_asset": "orange-cat",
+  "requirements": {
+    "schema_version": 1,
+    "display": {
+      "layouts": ["square", "portrait", "landscape"],
+      "min_width": 240,
+      "min_height": 240
+    },
+    "required": [],
+    "optional": ["audio.output", "input.touch"],
+    "any_of": [],
+    "services": {}
+  }
+}
